@@ -544,6 +544,7 @@ IP-CIDR,2a03:d000:2c02::128/128,no-resolve
 IP-CIDR,2a14:25c0:9100:b000::1/128,no-resolve
 IP-CIDR,2a14:25c0:9100:b000::2/128,no-resolve
 IP-CIDR,2a14:25c0:9100:b000::b/128,no-resolve
+IP-CIDR,2a14:25c0:9100:b000::60/128,no-resolve
 IP-CIDR,2a14:25c0:9100:b000::2:a3/128,no-resolve
 IP-CIDR,2a14:25c5::/32,no-resolve
 IP-CIDR,2a14:25c7::/32,no-resolve
