@@ -32,6 +32,7 @@
 5.188.131.225/32 # skillfactory.ru | AS50340 Selectel | адрес
 31.31.196.254/32 # skillbox.ru | AS197695 REG.RU | адрес
 31.31.197.38/32 # skillfactory.ru | AS197695 REG.RU | адрес
+37.230.168.91/32 # gb.ru | AS200350 Yandex Cloud | адрес
 45.84.130.12/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 45.84.130.50/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 46.4.70.151/32 # skillbox.ru | AS24940 Hetzner | адрес
