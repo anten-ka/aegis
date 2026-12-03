@@ -344,7 +344,7 @@ IP-CIDR,5.188.80.54/32,no-resolve
 IP-CIDR,5.188.81.249/32,no-resolve
 IP-CIDR,5.188.114.217/32,no-resolve
 IP-CIDR,5.188.140.190/32,no-resolve
-IP-CIDR,5.189.216.0/24,no-resolve
+IP-CIDR,5.189.216.0/23,no-resolve
 IP-CIDR,23.111.203.116/32,no-resolve
 IP-CIDR,23.111.217.132/32,no-resolve
 IP-CIDR,31.13.60.211/32,no-resolve
@@ -926,7 +926,7 @@ IP-CIDR,85.192.43.172/32,no-resolve
 IP-CIDR,85.198.76.0/22,no-resolve
 IP-CIDR,85.249.230.38/31,no-resolve
 IP-CIDR,85.249.230.47/32,no-resolve
-IP-CIDR,85.249.230.48/32,no-resolve
+IP-CIDR,85.249.230.48/31,no-resolve
 IP-CIDR,87.228.26.177/32,no-resolve
 IP-CIDR,87.228.39.98/32,no-resolve
 IP-CIDR,87.236.16.174/32,no-resolve

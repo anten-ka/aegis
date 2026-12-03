@@ -1,6 +1,6 @@
 {
  "format": 1,
- "generated": 1796162083,
+ "generated": 1796266986,
  "lists": {
   "yandex": {
    "title": "Яндекс",
@@ -9,9 +9,9 @@
    "v4": 659,
    "v6": 83,
    "domains": 100,
-   "site_addrs": 4518,
+   "site_addrs": 4520,
    "rules": {
-    "своя сеть": 3552,
+    "своя сеть": 3554,
     "адресом": 781,
     "CDN — не трогаем": 81,
     "под вопросом": 104
@@ -38,15 +38,15 @@
   },
   "ru-services": {
    "title": "Другие сервисы рунета",
-   "whole": 210,
-   "point": 2889,
+   "whole": 211,
+   "point": 2890,
    "v4": 2516,
    "v6": 69,
    "domains": 307,
-   "site_addrs": 5968,
+   "site_addrs": 5969,
    "rules": {
     "своя сеть": 1443,
-    "адресом": 2997,
+    "адресом": 2998,
     "CDN — не трогаем": 1174,
     "под вопросом": 354
    },
@@ -293,13 +293,13 @@
   },
   "wireguard/ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1272,
-   "size": 19693
+   "count": 1271,
+   "size": 19677
   },
   "wireguard/ru-services-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 20680,
-   "size": 395335
+   "count": 20678,
+   "size": 395301
   },
   "happ/ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -333,13 +333,13 @@
   },
   "wireguard/yandex_ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1386,
-   "size": 21410
+   "count": 1385,
+   "size": 21394
   },
   "wireguard/yandex_ru-services-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 25929,
-   "size": 502540
+   "count": 25927,
+   "size": 502506
   },
   "happ/yandex_ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -373,13 +373,13 @@
   },
   "wireguard/ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1422,
-   "size": 22087
+   "count": 1421,
+   "size": 22071
   },
   "wireguard/ru-services_vk-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 23743,
-   "size": 456460
+   "count": 23741,
+   "size": 456426
   },
   "happ/ru-services_vk-direct.json": {
    "core": "Happ / INCY",
@@ -393,13 +393,13 @@
   },
   "wireguard/yandex_ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1520,
-   "size": 23566
+   "count": 1519,
+   "size": 23550
   },
   "wireguard/yandex_ru-services_vk-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 28607,
-   "size": 555356
+   "count": 28605,
+   "size": 555322
   },
   "happ/yandex_ru-services_vk-direct.json": {
    "core": "Happ / INCY",
