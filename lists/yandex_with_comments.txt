@@ -235,6 +235,7 @@
 62.84.123.145/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
 62.84.124.216/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
 62.84.125.71/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
+62.84.125.203/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
 62.84.126.153/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
 62.84.127.192/32 # yandex@cloud | AS200350 Yandex Cloud | адрес
 62.217.160.14/32 # yandex.ru | AS47764 VK Cloud (VK) | адрес
