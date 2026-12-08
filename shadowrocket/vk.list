@@ -194,6 +194,7 @@ IP-CIDR,90.156.232.67/32,no-resolve
 IP-CIDR,90.156.232.101/32,no-resolve
 IP-CIDR,90.156.232.127/32,no-resolve
 IP-CIDR,90.156.232.136/32,no-resolve
+IP-CIDR,90.156.232.224/32,no-resolve
 IP-CIDR,90.156.233.1/32,no-resolve
 IP-CIDR,90.156.233.7/32,no-resolve
 IP-CIDR,90.156.233.107/32,no-resolve
