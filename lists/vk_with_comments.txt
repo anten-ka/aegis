@@ -130,6 +130,8 @@
 89.221.238.253/32 # uchi.ru | AS47764 VK Cloud (VK) | адрес
 89.221.239.1/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 89.221.239.2/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
+89.221.239.75/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
+89.221.239.82/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 89.221.239.112/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 89.221.239.148/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.232.4/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
@@ -145,7 +147,7 @@
 90.156.232.101/32 # vk.com | AS47764 VK Cloud (VK) | адрес
 90.156.232.127/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.232.136/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
-90.156.232.224/32 # mailru@other | AS47764 VK Cloud (VK) | адрес
+90.156.232.224/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.1/32 # vk.com | AS47764 VK Cloud (VK) | адрес
 90.156.233.7/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.107/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
