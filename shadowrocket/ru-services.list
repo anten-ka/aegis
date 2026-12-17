@@ -2750,6 +2750,7 @@ IP-CIDR,217.66.145.232/32,no-resolve
 IP-CIDR,217.66.146.11/32,no-resolve
 IP-CIDR,217.66.146.12/32,no-resolve
 IP-CIDR,217.66.146.28/32,no-resolve
+IP-CIDR,217.66.146.83/32,no-resolve
 IP-CIDR,217.66.147.33/32,no-resolve
 IP-CIDR,217.66.147.34/31,no-resolve
 IP-CIDR,217.66.147.36/30,no-resolve

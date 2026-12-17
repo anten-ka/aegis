@@ -152,6 +152,7 @@
 90.156.233.7/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.107/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.120/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
+90.156.233.129/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.137/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.193/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
 90.156.233.231/32 # mail.ru | AS47764 VK Cloud (VK) | адрес
