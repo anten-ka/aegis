@@ -1,14 +1,14 @@
 # Aegis: маршрутизация к сервисам рунета
 
-**17.12.2026 10:29 UTC** · сборка 22 с · ✅ можно публиковать
+**18.12.2026 10:00 UTC** · сборка 41 с · ✅ можно публиковать
 
 ## Что в списках
 
 | Список | Свои сети целиком | Адресов точечно | Охват, блоков /24 | Строк IPv4 | Строк IPv6 | Доменов | С прошлой сборки |
 |---|---:|---:|---:|---:|---:|---:|---|
 | **Яндекс** | 47 | 743 | 755 | 662 | 83 | 100 | без изменений |
-| **Другие сервисы рунета** | 212 | 2929 | 258 | 2546 | 69 | 307 | +1 / −0 строк |
-| **ВК** | 33 | 541 | 247 | 462 | 30 | 63 | +1 / −0 строк |
+| **Другие сервисы рунета** | 211 | 2930 | 257 | 2547 | 69 | 307 | +2 / −1 строк |
+| **ВК** | 33 | 542 | 247 | 463 | 30 | 63 | +1 / −0 строк |
 
 goInstaller на сервере примет не больше 16384 блоков /24 на список. Своя сеть — вся сеть принадлежит сервису по RIPE; точечно — адрес в облаке, у оператора или хостера.
 
@@ -23,21 +23,21 @@ goInstaller на сервере примет не больше 16384 блоко�
 | CDN — не трогаем | 83 | `░░░░░░░░░░░░░░░░░░░░░░░░` |
 | под вопросом | 104 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
 
-**Другие сервисы рунета** — 6031 адресов с сайта
+**Другие сервисы рунета** — 6039 адресов с сайта
 
 | Правило | Адресов | |
 |---|---:|---|
-| своя сеть | 1445 | `██████░░░░░░░░░░░░░░░░░░` |
-| адресом | 3044 | `████████████░░░░░░░░░░░░` |
-| CDN — не трогаем | 1184 | `█████░░░░░░░░░░░░░░░░░░░` |
-| под вопросом | 358 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
+| своя сеть | 1447 | `██████░░░░░░░░░░░░░░░░░░` |
+| адресом | 3045 | `████████████░░░░░░░░░░░░` |
+| CDN — не трогаем | 1185 | `█████░░░░░░░░░░░░░░░░░░░` |
+| под вопросом | 362 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
 
-**ВК** — 2308 адресов с сайта
+**ВК** — 2309 адресов с сайта
 
 | Правило | Адресов | |
 |---|---:|---|
 | своя сеть | 163 | `██░░░░░░░░░░░░░░░░░░░░░░` |
-| адресом | 699 | `███████░░░░░░░░░░░░░░░░░` |
+| адресом | 700 | `███████░░░░░░░░░░░░░░░░░` |
 | CDN — не трогаем | 1236 | `█████████████░░░░░░░░░░░` |
 | под вопросом | 210 | `██░░░░░░░░░░░░░░░░░░░░░░` |
 
@@ -73,8 +73,8 @@ goInstaller на сервере примет не больше 16384 блоко�
 | mts.ru | — | 0 | 771 | 362 | 50 |
 | mos.ru | — | 0 | 439 | 58 | 51 |
 | vtb.ru | AS24823, AS41551 | 265 | 87 | 33 | 30 |
-| sberbank.ru | AS35237 | 250 | 88 | 95 | 16 |
-| beeline.ru | — | 0 | 253 | 4 | 15 |
+| sberbank.ru | AS35237 | 250 | 88 | 96 | 16 |
+| beeline.ru | — | 0 | 254 | 4 | 16 |
 | megafon.ru | — | 0 | 246 | 12 | 49 |
 | alfabank.ru | AS15632 | 176 | 36 | 19 | 22 |
 | ozon.ru | AS44386, AS207986 | 167 | 15 | 14 | 21 |
@@ -96,18 +96,18 @@ goInstaller на сервере примет не больше 16384 блоко�
 | tbank.ru | AS43399 | 15 | 18 | 7 | 1 |
 | lamoda.ru | AS57906 | 4 | 23 | 22 | 7 |
 | x5.ru | AS44704 | 17 | 9 | 3 | 0 |
-| avito.ru | AS201012 | 15 | 7 | 46 | 3 |
+| avito.ru | AS201012 | 15 | 7 | 46 | 6 |
 | cdek.ru | — | 0 | 22 | 18 | 0 |
 | rutube.ru | AS207353 | 9 | 13 | 8 | 1 |
-| saby.ru | AS208981, AS214063 | 19 | 2 | 4 | 0 |
+| saby.ru | AS208981, AS214063 | 20 | 2 | 4 | 0 |
 | vkusnoitochka.ru | — | 0 | 18 | 1 | 6 |
 | habr.com | AS204671 | 10 | 6 | 11 | 2 |
 | myspar.ru | — | 0 | 13 | 2 | 0 |
 | medsi.ru | AS206295 | 2 | 10 | 10 | 0 |
 | mosenergosbyt.ru | AS62358 | 5 | 7 | 0 | 0 |
+| rendez-vous.ru | AS61326 | 4 | 8 | 0 | 0 |
 | reso.ru | AS39266 | 3 | 9 | 0 | 0 |
 | hh.ru | AS47724 | 3 | 8 | 9 | 0 |
-| rendez-vous.ru | AS61326 | 3 | 8 | 0 | 0 |
 | invitro.ru | AS197379 | 3 | 7 | 1 | 0 |
 | twinby.ru | — | 0 | 8 | 0 | 0 |
 | avtodor-tr.ru | AS20698 | 5 | 1 | 8 | 0 |
@@ -127,7 +127,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Сайт | Свои сети (AS) | Своя сеть | Адресом | CDN | Под вопросом |
 |---|---|---:|---:|---:|---:|
 | mail.ru | AS49988, AS60863 | 3 | 216 | 12 | 33 |
-| vk.com | AS47541, AS62243 | 78 | 91 | 1 | 9 |
+| vk.com | AS47541, AS62243 | 78 | 92 | 1 | 9 |
 | sferum.ru | AS47541 | 41 | 31 | 1 | 0 |
 | rustore.ru | AS47541 | 32 | 39 | 0 | 23 |
 | max.ru | AS47541 | 1 | 57 | 0 | 1 |
@@ -155,7 +155,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 Имя покрывает и поддомены. Яндекс — 100, Другие сервисы рунета — 307, ВК — 63.
 
-Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, adjust.com — 1, yandexcloud.kz — 1, dbankcloud.com — 1.
+Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, yandexcloud.kz — 1, adjust.com — 1, dbankcloud.com — 1.
 
 Зоны с чужими сайтами (com.ru, msk.ru, площадки вроде tilda.ws) целиком в списки не берём: не встретились.
 
@@ -167,7 +167,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 | Для чего | Файл | Записей | Размер |
 |---|---|---:|---:|
-| Xray | `xray/aegis-ip.dat` | 3852 | 40 КБ |
+| Xray | `xray/aegis-ip.dat` | 3854 | 40 КБ |
 | Xray | `xray/aegis-site.dat` | 470 | 10 КБ |
 | mihomo | `mihomo/yandex-ip.txt` | 745 | 13 КБ |
 | mihomo | `mihomo/yandex-domain.txt` | 100 | 1 КБ |
@@ -175,44 +175,44 @@ goInstaller на сервере примет не больше 16384 блоко�
 | sing-box | `sing-box/geosite-aegis-yandex.json` | 100 | 2 КБ |
 | sing-box | `sing-box/geoip-aegis-yandex.json` | 745 | 18 КБ |
 | Shadowrocket | `shadowrocket/yandex.list` | 845 | 30 КБ |
-| mihomo | `mihomo/ru-services-ip.txt` | 2615 | 44 КБ |
+| mihomo | `mihomo/ru-services-ip.txt` | 2616 | 44 КБ |
 | mihomo | `mihomo/ru-services-domain.txt` | 307 | 6 КБ |
-| AmneziaVPN | `amnezia/ru-services.json` | 2546 | 130 КБ |
+| AmneziaVPN | `amnezia/ru-services.json` | 2547 | 130 КБ |
 | sing-box | `sing-box/geosite-aegis-ru-services.json` | 307 | 8 КБ |
-| sing-box | `sing-box/geoip-aegis-ru-services.json` | 2615 | 62 КБ |
-| Shadowrocket | `shadowrocket/ru-services.list` | 2922 | 103 КБ |
-| mihomo | `mihomo/vk-ip.txt` | 492 | 8 КБ |
+| sing-box | `sing-box/geoip-aegis-ru-services.json` | 2616 | 62 КБ |
+| Shadowrocket | `shadowrocket/ru-services.list` | 2923 | 103 КБ |
+| mihomo | `mihomo/vk-ip.txt` | 493 | 8 КБ |
 | mihomo | `mihomo/vk-domain.txt` | 63 | 873 Б |
-| AmneziaVPN | `amnezia/vk.json` | 462 | 24 КБ |
+| AmneziaVPN | `amnezia/vk.json` | 463 | 24 КБ |
 | sing-box | `sing-box/geosite-aegis-vk.json` | 63 | 1 КБ |
-| sing-box | `sing-box/geoip-aegis-vk.json` | 492 | 12 КБ |
-| Shadowrocket | `shadowrocket/vk.list` | 555 | 19 КБ |
+| sing-box | `sing-box/geoip-aegis-vk.json` | 493 | 12 КБ |
+| Shadowrocket | `shadowrocket/vk.list` | 556 | 19 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-compact.txt` | 381 | 5 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-full.txt` | 6835 | 131 КБ |
 | Happ / INCY | `happ/yandex-direct.json` | 1 | 534 Б |
 | Happ / INCY | `happ/yandex-block.json` | 1 | 532 Б |
-| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-compact.txt` | 1262 | 19 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-full.txt` | 20804 | 388 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-compact.txt` | 1263 | 19 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-full.txt` | 20808 | 388 КБ |
 | Happ / INCY | `happ/ru-services-direct.json` | 1 | 549 Б |
 | Happ / INCY | `happ/ru-services-block.json` | 1 | 547 Б |
 | WireGuard / AmneziaWG | `wireguard/vk-allowedips-compact.txt` | 405 | 6 КБ |
-| WireGuard / AmneziaWG | `wireguard/vk-allowedips-full.txt` | 4800 | 88 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk-allowedips-full.txt` | 4803 | 88 КБ |
 | Happ / INCY | `happ/vk-direct.json` | 1 | 522 Б |
 | Happ / INCY | `happ/vk-block.json` | 1 | 520 Б |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-compact.txt` | 1376 | 21 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-full.txt` | 26058 | 493 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-compact.txt` | 1377 | 21 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-full.txt` | 26062 | 493 КБ |
 | Happ / INCY | `happ/yandex_ru-services-direct.json` | 2 | 590 Б |
 | Happ / INCY | `happ/yandex_ru-services-block.json` | 2 | 588 Б |
 | WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-compact.txt` | 552 | 8 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-full.txt` | 10524 | 200 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-full.txt` | 10527 | 200 КБ |
 | Happ / INCY | `happ/yandex_vk-direct.json` | 2 | 563 Б |
 | Happ / INCY | `happ/yandex_vk-block.json` | 2 | 561 Б |
-| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-compact.txt` | 1412 | 21 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-full.txt` | 23884 | 448 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-compact.txt` | 1413 | 21 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-full.txt` | 23891 | 448 КБ |
 | Happ / INCY | `happ/ru-services_vk-direct.json` | 2 | 578 Б |
 | Happ / INCY | `happ/ru-services_vk-block.json` | 2 | 576 Б |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-compact.txt` | 1510 | 23 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-full.txt` | 28753 | 545 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-compact.txt` | 1511 | 23 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-full.txt` | 28760 | 545 КБ |
 | Happ / INCY | `happ/yandex_ru-services_vk-direct.json` | 3 | 619 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk-block.json` | 3 | 617 Б |
 
@@ -228,7 +228,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | AS199524 | GCORE G-Core Labs S.A. | 32 | alfabank.ru, megafon.ru, vtb.ru, yandex@cdn |
 | AS211914 | AERCA-NET AER-CA LLC | 27 | aliexpress.ru |
 | AS6762 | SEABONE-NET TELECOM ITALIA SPARKLE S.p.A. | 26 | aliexpress.ru |
-| AS1299 | TWELVE99 Arelion Sweden AB | 18 | aliexpress.ru |
+| AS1299 | TWELVE99 Arelion Sweden AB | 19 | aliexpress.ru, avito.ru |
 | AS49063 | DTLN Data Storage Center JSC | 17 | 2gis.ru, beeline.ru, detmir.ru, mos.ru |
 | AS21051 | NIVAL-AS ASTRUM LLC | 16 | mail.ru, vk@vkplay.ru |
 | AS54994 | ML-1432-54994 - Meteverse Limited. | 15 | mts.ru |
@@ -240,11 +240,11 @@ goInstaller на сервере примет не больше 16384 блоко�
 | AS43647 | AS-SERVERCORE-UZ SERVERCORE CIS FE LLC | 10 | yandex.ru |
 | AS199669 | ATLEX-AS Okay-Telecom Ltd. | 10 | mts.ru, skillbox.ru |
 
-…и ещё 149 AS.
+…и ещё 151 AS.
 
 ## Проверки
 
 - ✅ все проверки пройдены
-- RIPE: 182 запросов, из кеша 2385 блоков из 2526, без ответа 0
+- RIPE: 52 запросов, из кеша 2520 блоков из 2530, без ответа 0
 
 Источники: [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (MIT, rekryt/iplist) · [RIPEstat](https://stat.ripe.net) · правила — `rules/asn-classes.tsv` · [генератор маршрутизации](https://aegis-routing.github.io/).
