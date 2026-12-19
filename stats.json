@@ -1,6 +1,6 @@
 {
  "format": 1,
- "generated": 1797587992,
+ "generated": 1797673006,
  "lists": {
   "yandex": {
    "title": "Яндекс",
@@ -38,17 +38,17 @@
   },
   "ru-services": {
    "title": "Другие сервисы рунета",
-   "whole": 211,
-   "point": 2930,
-   "v4": 2547,
+   "whole": 210,
+   "point": 2931,
+   "v4": 2549,
    "v6": 69,
    "domains": 307,
-   "site_addrs": 6039,
+   "site_addrs": 6042,
    "rules": {
     "своя сеть": 1447,
-    "адресом": 3045,
+    "адресом": 3046,
     "CDN — не трогаем": 1185,
-    "под вопросом": 362
+    "под вопросом": 364
    },
    "sites": [
     "2gis.ru",
@@ -173,8 +173,8 @@
  "files": {
   "xray/aegis-ip.dat": {
    "core": "Xray",
-   "count": 3854,
-   "size": 40924
+   "count": 3856,
+   "size": 40944
   },
   "xray/aegis-site.dat": {
    "core": "Xray",
@@ -213,8 +213,8 @@
   },
   "mihomo/ru-services-ip.txt": {
    "core": "mihomo",
-   "count": 2616,
-   "size": 45149
+   "count": 2618,
+   "size": 45181
   },
   "mihomo/ru-services-domain.txt": {
    "core": "mihomo",
@@ -223,8 +223,8 @@
   },
   "amnezia/ru-services.json": {
    "core": "AmneziaVPN",
-   "count": 2547,
-   "size": 132755
+   "count": 2549,
+   "size": 132857
   },
   "sing-box/geosite-aegis-ru-services.json": {
    "core": "sing-box",
@@ -233,13 +233,13 @@
   },
   "sing-box/geoip-aegis-ru-services.json": {
    "core": "sing-box",
-   "count": 2616,
-   "size": 63523
+   "count": 2618,
+   "size": 63569
   },
   "shadowrocket/ru-services.list": {
    "core": "Shadowrocket",
-   "count": 2923,
-   "size": 105052
+   "count": 2925,
+   "size": 105122
   },
   "mihomo/vk-ip.txt": {
    "core": "mihomo",
@@ -293,13 +293,13 @@
   },
   "wireguard/ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1263,
-   "size": 19539
+   "count": 1264,
+   "size": 19555
   },
   "wireguard/ru-services-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 20808,
-   "size": 397744
+   "count": 20822,
+   "size": 397989
   },
   "happ/ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -333,13 +333,13 @@
   },
   "wireguard/yandex_ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1377,
-   "size": 21256
+   "count": 1378,
+   "size": 21272
   },
   "wireguard/yandex_ru-services-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 26062,
-   "size": 505039
+   "count": 26076,
+   "size": 505284
   },
   "happ/yandex_ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -373,13 +373,13 @@
   },
   "wireguard/ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1413,
-   "size": 21933
+   "count": 1414,
+   "size": 21949
   },
   "wireguard/ru-services_vk-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 23891,
-   "size": 459239
+   "count": 23905,
+   "size": 459484
   },
   "happ/ru-services_vk-direct.json": {
    "core": "Happ / INCY",
@@ -393,13 +393,13 @@
   },
   "wireguard/yandex_ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 1511,
-   "size": 23412
+   "count": 1512,
+   "size": 23428
   },
   "wireguard/yandex_ru-services_vk-allowedips-full.txt": {
    "core": "WireGuard / AmneziaWG",
-   "count": 28760,
-   "size": 558225
+   "count": 28774,
+   "size": 558470
   },
   "happ/yandex_ru-services_vk-direct.json": {
    "core": "Happ / INCY",
@@ -423,8 +423,8 @@
   },
   "lists/ru-services-v4.txt": {
    "core": "list",
-   "count": 2547,
-   "size": 43607
+   "count": 2549,
+   "size": 43639
   },
   "lists/ru-services-v6.txt": {
    "core": "list",
