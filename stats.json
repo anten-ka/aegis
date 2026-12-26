@@ -1,6 +1,6 @@
 {
  "format": 1,
- "generated": 1798196498,
+ "generated": 1798281231,
  "lists": {
   "yandex": {
    "title": "Яндекс",
@@ -38,7 +38,7 @@
   },
   "ru-services": {
    "title": "Другие сервисы рунета",
-   "whole": 210,
+   "whole": 212,
    "point": 2935,
    "v4": 2553,
    "v6": 69,
