@@ -1258,6 +1258,7 @@
 138.16.207.99/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
 138.16.207.163/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
 138.16.207.178/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
+138.16.240.66/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
 138.16.240.67/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
 139.100.196.86/32 # wb.ru | AS49505 Selectel | адрес
 139.100.196.87/32 # wb.ru | AS49505 Selectel | адрес

@@ -1345,7 +1345,7 @@ IP-CIDR,138.16.206.229/32,no-resolve
 IP-CIDR,138.16.207.99/32,no-resolve
 IP-CIDR,138.16.207.163/32,no-resolve
 IP-CIDR,138.16.207.178/32,no-resolve
-IP-CIDR,138.16.240.67/32,no-resolve
+IP-CIDR,138.16.240.66/31,no-resolve
 IP-CIDR,139.100.196.86/31,no-resolve
 IP-CIDR,141.8.134.77/32,no-resolve
 IP-CIDR,142.132.149.97/32,no-resolve
