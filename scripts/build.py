@@ -1,4 +1,4 @@
-"""Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «Белый список и банки РФ».
+"""Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «RoscomVPN (рунет и банки)».
 
 python3 -I, только стандартная библиотека — тот же стек, что у защиты goInstaller.
 Адреса и домены — russia.iplist.opencck.org и hydraponique/roscomvpn-geosite (скачивает build.sh),
@@ -30,7 +30,7 @@ LISTS = {
     'yandex': 'Яндекс',
     'russia': 'Другие сервисы рунета',
     'vk': 'ВК',
-    'whitelist': 'Белый список и банки РФ',
+    'whitelist': 'RoscomVPN (рунет и банки)',
 }
 # Код списка в .dat (Xray сверяет без учёта регистра), имя файлов и имя в профиле Happ.
 TAGS = {'yandex': 'YANDEX', 'russia': 'RU-SERVICES', 'vk': 'VK', 'whitelist': 'WHITELIST'}

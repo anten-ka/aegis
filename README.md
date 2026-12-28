@@ -34,7 +34,7 @@
 | Яндекс | `yandex` | сервисы Яндекса |
 | Другие сервисы рунета | `ru-services` | банки, Госуслуги, маркетплейсы, операторы, магазины и др. |
 | ВК | `vk` | ВКонтакте, Почта Mail.ru, Одноклассники, Дзен, MAX, RuStore, Сферум и другие сервисы группы, а также сайты не VK (ниже) |
-| Белый список и банки РФ | `whitelist` | госресурсы, банки РФ и популярные сайты рунета (на базе `hydraponique/roscomvpn-geosite`, MIT, без IP-чекеров и глобальных иностранных банков) |
+| RoscomVPN (рунет и банки) | `whitelist` | госресурсы, банки РФ и популярные сайты рунета (на базе `hydraponique/roscomvpn-geosite`, MIT, без IP-чекеров и глобальных иностранных банков) |
 
 ВК: целиком в список попадают только собственные сети порталов VK. AS47764 — облако VK Cloud, где живут сайты чужих
 компаний, поэтому из неё берутся только адреса самих сервисов, а не вся сеть.
@@ -348,7 +348,7 @@ PostDown = ip route del <адрес сервера>/32
 
 - Адреса и домены — [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (rekryt/iplist, MIT): сайт раз
   в час разрешает домены сервисов через несколько DNS, IPv4 и IPv6. Группы сайта: yandex, russia, vk.
-- Список `whitelist` («Белый список и банки РФ») — [hydraponique/roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite)
+- Список `whitelist` («RoscomVPN (рунет и банки)») — [hydraponique/roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite)
   (MIT, `data/whitelist` и `data/category-ru`): очищается от IP-чекеров, глобальных доменов иностранных банков и общих
   зон, затем живые A/AAAA-записи доменов проверяются через RIPEstat и `rules/asn-classes.tsv` по тем же правилам.
 - Владелец каждой сети — [RIPEstat](https://stat.ripe.net). Сети владельца — только объявленные сейчас (за

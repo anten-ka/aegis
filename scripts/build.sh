@@ -1,5 +1,5 @@
 #!/bin/bash
-# Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «Белый список и банки РФ».
+# Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «RoscomVPN (рунет и банки)».
 #
 # Скачивание — curl со своим конфигом и повторами (4 попытки, паузы 2, 4, 8 с;
 # повторяем только сетевой сбой и 5xx/429/408 — как сетевой слой goInstaller).
@@ -66,14 +66,14 @@ fetch "сайт, IPv6" "$site/?format=custom&data=ip6&$groups&template=$tpl" "$w
 fetch "сайт, домены" "$site/?format=custom&data=domains&$groups&template=$tpl" "$work/site-domains.txt"
 
 wl_base="${AEGIS_WHITELIST_BASE:-https://raw.githubusercontent.com/hydraponique/roscomvpn-geosite/master/data}"
-echo "Белый список и банки РФ: hydraponique/roscomvpn-geosite" >&2
+echo "RoscomVPN (рунет и банки): hydraponique/roscomvpn-geosite" >&2
 if fetch "roscomvpn whitelist" "$wl_base/whitelist" "$work/roscom-whitelist.txt" "$cfg" warning &&
    fetch "roscomvpn category-ru" "$wl_base/category-ru" "$work/roscom-category-ru.txt" "$cfg" warning; then
     wl_mode="live"
 elif [ -s "$prev/mihomo/whitelist-domain.txt" ]; then
     wl_mode="prev"
     echo "::warning::roscomvpn-geosite не скачался — взяты домены и адреса из прошлой сборки" >&2
-    echo "Белый список (roscomvpn-geosite): не скачался — взят из прошлой сборки" >> "$work/never-note"
+    echo "RoscomVPN (рунет и банки): не скачался — взят из прошлой сборки" >> "$work/never-note"
 else
     echo "::error::roscomvpn-geosite не скачался, и прошлого списка whitelist нет" >&2
     exit 1
