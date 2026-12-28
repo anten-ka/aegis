@@ -1,8 +1,8 @@
-"""Aegis: сборка списков «Яндекс», «Другие сервисы рунета» и «ВК».
+"""Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «Белый список и банки РФ».
 
 python3 -I, только стандартная библиотека — тот же стек, что у защиты goInstaller.
-Адреса и домены — russia.iplist.opencck.org (скачивает build.sh), владелец каждого
-адреса — RIPEstat. Правила (rules/asn-classes.tsv):
+Адреса и домены — russia.iplist.opencck.org и hydraponique/roscomvpn-geosite (скачивает build.sh),
+владелец каждого адреса — RIPEstat. Правила (rules/asn-classes.tsv):
   own   — сеть принадлежит самому сервису: все объявленные сети этой AS целиком;
   isp, cloud, чужая own — только сам адрес (/32, /128);
   cdn   — общий узел: не закрываем;
@@ -26,11 +26,16 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-LISTS = {'yandex': 'Яндекс', 'russia': 'Другие сервисы рунета', 'vk': 'ВК'}
+LISTS = {
+    'yandex': 'Яндекс',
+    'russia': 'Другие сервисы рунета',
+    'vk': 'ВК',
+    'whitelist': 'Белый список и банки РФ',
+}
 # Код списка в .dat (Xray сверяет без учёта регистра), имя файлов и имя в профиле Happ.
-TAGS = {'yandex': 'YANDEX', 'russia': 'RU-SERVICES', 'vk': 'VK'}
-FILE = {'yandex': 'yandex', 'russia': 'ru-services', 'vk': 'vk'}
-NAME_EN = {'yandex': 'Yandex', 'russia': 'RU services', 'vk': 'VK'}
+TAGS = {'yandex': 'YANDEX', 'russia': 'RU-SERVICES', 'vk': 'VK', 'whitelist': 'WHITELIST'}
+FILE = {'yandex': 'yandex', 'russia': 'ru-services', 'vk': 'vk', 'whitelist': 'whitelist'}
+NAME_EN = {'yandex': 'Yandex', 'russia': 'RU services', 'vk': 'VK', 'whitelist': 'RU whitelist and banks'}
 PUB = 'https://raw.githubusercontent.com/anten-ka/aegis/main/'
 RIPE = 'https://stat.ripe.net/data/%s/data.json?resource=%s&sourceapp=goinstaller-shield'
 CACHE_DAYS = 7
@@ -254,6 +259,14 @@ HOSTING = frozenset('''
 narod.ru ucoz.ru ucoz.net ucoz.com ucoz.org mybb.ru tilda.ws wixsite.com blogspot.com wordpress.com
 netlify.app vercel.app pages.dev workers.dev web.app appspot.com herokuapp.com
 '''.split())
+# IP-чекеры и глобальные домены иностранных банков: в списки рунета не берём
+# (российские дочки вроде raiffeisen.ru, unicredit.ru, commerzbank.ru остаются).
+CHECKERS_AND_GLOBAL = frozenset('''
+ipify.org ifconfig.me ip.sb 2ip.ru ipapi.is iplocate.io showip.net sypexgeo.net
+ident.me icanhazip.com myip.com wtfismyip.com checkip.amazonaws.com
+ubs.com mizuhogroup.com ccb.com jpmorgan.com deutschebank.com db.com unicredit.eu
+raiffeisen.com citigroup.com ing.com hsbc.com bnpparibas.com societegenerale.com
+'''.split())
 
 
 def zone_refused(d):
@@ -331,6 +344,27 @@ LAN4 = [ia.ip_network(x) for x in ('0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '
 LAN6 = [ia.ip_network(x) for x in ('::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8')]
 # Частные сети в профиле Happ — как в профиле по умолчанию из документации Happ.
 HAPP_LAN = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', '224.0.0.0/4', '255.255.255.255']
+# Варианты DNS для профилей Happ / INCY: Cloudflare DoH, Google DoH и без настроек DNS.
+HAPP_DNS = {
+    'cf': {
+        'RemoteDNSType': 'DoH',
+        'RemoteDNSDomain': 'https://cloudflare-dns.com/dns-query',
+        'RemoteDNSIP': '1.1.1.1',
+        'DomesticDNSType': 'DoU',
+        'DomesticDNSDomain': '',
+        'DomesticDNSIP': '77.88.8.8',
+    },
+    'gg': {
+        'RemoteDNSType': 'DoH',
+        'RemoteDNSDomain': 'https://dns.google/dns-query',
+        'RemoteDNSIP': '8.8.8.8',
+        'DomesticDNSType': 'DoU',
+        'DomesticDNSDomain': '',
+        'DomesticDNSIP': '77.88.8.8',
+    },
+    'off': {},
+}
+HAPP_DNS_SFX = {'cf': '', 'gg': '-gg', 'off': '-nodns'}
 
 
 def allowed_ips(nets):
@@ -374,7 +408,8 @@ def load_domains(path, never_names):
         if zone_refused(d):
             refused[f[0]].add(d)
             continue
-        if SHARED.search(d) or any(d == x or d.endswith('.' + x) for x in never_names):
+        if (SHARED.search(d) or any(d == x or d.endswith('.' + x) for x in never_names) or
+                any(d == x or d.endswith('.' + x) for x in CHECKERS_AND_GLOBAL)):
             shared.add(d)
             continue
         doms[f[0]].add(d)
@@ -391,13 +426,13 @@ def load_domains(path, never_names):
     return out, shared, refused, sites
 
 
-def happ_profile(c, action, stamp):
+def happ_profile(c, action, stamp, dns='cf'):
     """Профиль маршрутизации Happ и INCY (поля — по документации Happ, dev-docs/routing).
     Теги — из наших .dat (Geoipurl/Geositeurl); частные сети — адресами, как в профиле по умолчанию."""
     sites = ['geosite:%s' % FILE[g] for g in c]
     ips = ['geoip:%s' % FILE[g] for g in c]
     d = action == 'direct'
-    return {
+    prof = {
         'Name': 'Aegis: %s (%s)' % (' + '.join(NAME_EN[g] for g in c), action),
         'GlobalProxy': 'true',
         'Geoipurl': PUB + 'xray/aegis-ip.dat',
@@ -413,6 +448,8 @@ def happ_profile(c, action, stamp):
         'DomainStrategy': 'IPIfNonMatch',
         'FakeDNS': 'false',
     }
+    prof.update(HAPP_DNS[dns])
+    return prof
 
 
 def geo_stamp(prev, shas, gen):
@@ -480,9 +517,10 @@ def export_cores(out, entries, doms, prev, gen):
             put('wireguard/%s-allowedips-%s.txt' % (name, kind), 'AllowedIPs = %s\n' % ', '.join(map(str, a)),
                 len(a), 'WireGuard / AmneziaWG')
         for action in ('direct', 'block'):
-            put('happ/%s-%s.json' % (name, action),
-                json.dumps(happ_profile(c, action, stamp), ensure_ascii=False, separators=(',', ':')) + '\n',
-                len(c), 'Happ / INCY')
+            for dns, sfx in HAPP_DNS_SFX.items():
+                put('happ/%s-%s%s.json' % (name, action, sfx),
+                    json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n',
+                    len(c), 'Happ / INCY')
     return files
 
 
@@ -880,6 +918,7 @@ def main():
     L.append('- RIPE: %d запросов, из кеша %d блоков из %d, без ответа %d' % (STAT['calls'], hits, len(keys), STAT['errors']))
     L.append('')
     L.append('Источники: [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (MIT, rekryt/iplist) · '
+             '[roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite) (MIT, hydraponique/roscomvpn-geosite) · '
              '[RIPEstat](https://stat.ripe.net) · правила — `rules/asn-classes.tsv` · '
              '[генератор маршрутизации](https://aegis-routing.github.io/).')
     with open(os.path.join(out, 'summary.md'), 'w', encoding='utf-8') as fh:
@@ -917,4 +956,5 @@ def main():
     return 0 if ok else 1
 
 
-sys.exit(main())
+if __name__ == '__main__':
+    sys.exit(main())

@@ -20,7 +20,7 @@
 set -euo pipefail
 
 repo="${1:?}"; new="${2:?}"
-lists=(yandex ru-services vk)
+lists=(yandex ru-services vk whitelist)
 # Каталоги файлов списков: их берут страница, профили и серверы. От них зависят
 # сообщение коммита и релиз.
 outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket)
@@ -31,13 +31,23 @@ day=$(date -u +%Y-%m-%d)
 grep -qx 'format=1' "$new/meta" || { echo "::error::В meta нет format=1 — не публикую" >&2; exit 1; }
 grep -qx 'ok=1' "$new/meta" || { echo "::error::Сборка не прошла проверки — не публикую" >&2; exit 1; }
 need=(xray/aegis-ip.dat xray/aegis-site.dat xray/aegis-ip.dat.sha256 xray/aegis-site.dat.sha256
-      "happ/$(IFS=_; echo "${lists[*]}")-direct.json" "happ/$(IFS=_; echo "${lists[*]}")-block.json"
       stats.json summary.md)
+all_combo=$(IFS=_; echo "${lists[*]}")
+for act in direct block; do
+    for sfx in '' -gg -nodns; do
+        need+=("happ/${all_combo}-${act}${sfx}.json")
+    done
+done
 for l in "${lists[@]}"; do
     need+=("lists/$l-v4.txt" "mihomo/$l-ip.txt" "mihomo/$l-domain.txt" "amnezia/$l.json"
            "wireguard/$l-allowedips-compact.txt" "wireguard/$l-allowedips-full.txt" "shadowrocket/$l.list"
            "sing-box/geoip-aegis-$l.json" "sing-box/geosite-aegis-$l.json"
            "sing-box/geoip-aegis-$l.srs" "sing-box/geosite-aegis-$l.srs")
+    for act in direct block; do
+        for sfx in '' -gg -nodns; do
+            need+=("happ/$l-${act}${sfx}.json")
+        done
+    done
 done
 for f in "${need[@]}"; do
     [ -s "$new/$f" ] || { echo "::error::$f пустой или его нет — не публикую" >&2; exit 1; }

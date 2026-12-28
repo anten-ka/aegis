@@ -54,6 +54,20 @@
 197571	own	Спутник (Ростелеком)	roszdravnadzor.gov.ru
 208981	own	Saby (Тензор, ЦОД)	saby.ru
 214063	own	Saby (Тензор)	saby.ru
+# --- whitelist group: verified Russian banks and dedicated services
+41615	own	Россельхозбанк	rshb.ru
+42231	own	Промсвязьбанк	psbank.ru
+50640	own	Банк Россия	abr.ru
+35021	own	Московская Биржа	moex.com
+61293	own	1С	1c.ru 1cfresh.com
+211928	own	Альфа-Лизинг	alfaleasing.ru
+8291	isp	RSNet (ФСО)		общая сеть госорганов — только адреса
+61280	isp	ГРЧЦ		только адреса
+34887	isp	ЦИТ Татарстана		региональная гос. сеть — только адреса
+51316	isp	Электронный Екатеринбург		региональная гос. сеть — только адреса
+49369	isp	Оренбургская область		региональная гос. сеть — только адреса
+56760	isp	ЦИТ Республики Коми		региональная гос. сеть — только адреса
+205060	isp	ДИТ Смоленской области		региональная гос. сеть — только адреса
 # --- operators and city networks: /32 only (subscribers live there)
 8359	isp	МТС
 13174	isp	МТС
@@ -68,6 +82,13 @@
 13116	isp	T2
 12389	isp	Ростелеком
 34168	isp	Ростелеком
+8443	isp	Ростелеком
+8570	isp	Ростелеком
+12332	isp	Ростелеком
+12730	isp	Ростелеком
+13118	isp	Ростелеком
+15468	isp	Ростелеком
+34205	isp	Ростелеком
 8342	isp	RTComm
 8732	isp	Комкор
 20485	isp	ТрансТелеКом
@@ -115,6 +136,11 @@
 60864	cloud	Интер РАО ИТ
 207059	cloud	Unisender
 30058	cloud	FDCservers
+24638	cloud	Рамблер
+212136	cloud	Nubes
+51698	cloud	ActiveHost
+212236	cloud	Kinescope
+212575	cloud	ИнфоТеКС
 # --- shared fronts: skip
 15169	cdn	Google
 16509	cdn	Amazon

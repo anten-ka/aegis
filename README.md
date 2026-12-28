@@ -13,11 +13,12 @@
 
 Удобнее первое; второе, на сервере, действует и для тех, кто на своём устройстве ничего не настроил.
 
-> In English: a routing generator for Runet services: daily lists of IP networks and domains of Yandex, VK and other
-> major Runet services, verified against RIPE. Ready-to-use files for Xray (geoip/geosite), mihomo (rule-providers),
-> sing-box rule-sets (Hiddify, Karing), Happ/INCY routing profiles, Shadowrocket rule lists, AmneziaVPN split
-> tunnelling and WireGuard/AmneziaWG `AllowedIPs`. Use them to block these services for VPN clients on a server, or
-> to route them directly (outside the VPN) on a client.
+> In English: a routing generator for Runet services: daily lists of IP networks and domains of Yandex, VK, other
+> major Runet services and the Russian whitelist/banks list, verified against RIPE. Ready-to-use files for Xray
+> (geoip/geosite), mihomo (rule-providers), sing-box rule-sets (Hiddify, Karing), Happ/INCY routing profiles (with
+> Cloudflare DoH, Google DoH or no-DNS variants), Shadowrocket rule lists, AmneziaVPN split tunnelling and
+> WireGuard/AmneziaWG `AllowedIPs`. Use them to block these services for VPN clients on a server, or to route them
+> directly (outside the VPN) on a client.
 
 **Генератор: [aegis-routing.github.io](https://aegis-routing.github.io/)** — выберите списки, приложение и что
 сделать (напрямую или блокировать) — страница покажет готовые правила и что куда вставить, для Happ и INCY — ещё и
@@ -33,6 +34,7 @@
 | Яндекс | `yandex` | сервисы Яндекса |
 | Другие сервисы рунета | `ru-services` | банки, Госуслуги, маркетплейсы, операторы, магазины и др. |
 | ВК | `vk` | ВКонтакте, Почта Mail.ru, Одноклассники, Дзен, MAX, RuStore, Сферум и другие сервисы группы, а также сайты не VK (ниже) |
+| Белый список и банки РФ | `whitelist` | госресурсы, банки РФ и популярные сайты рунета (на базе `hydraponique/roscomvpn-geosite`, MIT, без IP-чекеров и глобальных иностранных банков) |
 
 ВК: целиком в список попадают только собственные сети порталов VK. AS47764 — облако VK Cloud, где живут сайты чужих
 компаний, поэтому из неё берутся только адреса самих сервисов, а не вся сеть.
@@ -44,17 +46,17 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
 
 ## Что внутри
 
-`<список>` — `yandex`, `ru-services` или `vk`; `<набор>` — несколько списков через `_` в этом порядке, например
-`yandex_vk` или `yandex_ru-services_vk`.
+`<список>` — `yandex`, `ru-services`, `vk` или `whitelist`; `<набор>` — несколько списков через `_` в этом порядке,
+например `yandex_vk` или `yandex_ru-services_vk_whitelist`.
 
 | Файл | Для чего |
 |---|---|
-| `xray/aegis-ip.dat`, `xray/aegis-site.dat` | Xray, 3X-UI, Happ, INCY: сети и домены, теги `yandex`, `ru-services`, `vk` |
+| `xray/aegis-ip.dat`, `xray/aegis-site.dat` | Xray, 3X-UI, Happ, INCY: сети и домены, теги `yandex`, `ru-services`, `vk`, `whitelist` |
 | `xray/aegis-ip.dat.sha256`, `xray/aegis-site.dat.sha256` | SHA-256 файлов (64 знака): по нему INCY и скрипт обновления понимают, что файл сменился и скачался целиком |
 | `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` |
 | `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing): домены. `.srs` — двоичный, версия 2, читает sing-box 1.10 и новее |
 | `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 |
-| `happ/<набор>-direct.json`, `happ/<набор>-block.json` | профиль маршрутизации Happ и INCY: напрямую или блокировать |
+| `happ/<набор>-direct.json`, `happ/<набор>-block.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY: напрямую или блокировать, 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
 | `shadowrocket/<список>.list` | Shadowrocket: `DOMAIN-SUFFIX` и `IP-CIDR …,no-resolve` для RULE-SET |
 | `amnezia/<список>.json` | приложение AmneziaVPN: раздельное туннелирование (только IPv4) |
 | `wireguard/<набор>-allowedips-compact.txt` | WireGuard, AmneziaWG: `AllowedIPs` без собственных сетей сервисов |
@@ -135,7 +137,7 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
    { "type": "field", "ip": ["ext:aegis-ip.dat:yandex"], "outboundTag": "blocked" }
    ```
 
-   Для других списков — теги `ru-services` и `vk`. Правило по доменам работает, только если во входящем
+   Для других списков — теги `ru-services`, `vk` и `whitelist`. Правило по доменам работает, только если во входящем
    подключении включено определение адреса (sniffing: `http`, `tls`, `quic`).
 
 3. Правило по сетям срабатывает на подключения по адресу. Клиенты VPN обычно передают имя сайта, и при
@@ -186,8 +188,15 @@ v2rayNG не говорит (кроме тега). **Не проверено н�
 ## Happ и INCY
 
 Один профиль маршрутизации на оба приложения: `happ/<набор>-direct.json` (мимо VPN) или `-block.json`
-(блокировать). В профиле — наши `aegis-ip.dat` и `aegis-site.dat` (`Geoipurl`, `Geositeurl`), теги
-`geosite:yandex` и `geoip:yandex` и т. п., частные сети — адресами, `DomainStrategy` — `IPIfNonMatch`.
+(блокировать). Для каждого набора доступны три варианта DNS:
+
+- без суффикса (`happ/<набор>-<действие>.json`) — Cloudflare DoH (`1.1.1.1`) для VPN и `77.88.8.8` для прямого трафика;
+- `-gg.json` — Google DoH (`8.8.8.8`) для VPN и `77.88.8.8` для прямого трафика;
+- `-nodns.json` — без полей `RemoteDNS*`/`DomesticDNS*` (не меняет настройки DNS приложения).
+
+В профиле — наши `aegis-ip.dat` и `aegis-site.dat` (`Geoipurl`, `Geositeurl`), теги
+`geosite:yandex` и `geoip:yandex` и т. п. (`ru-services`, `vk`, `whitelist`), частные сети — адресами,
+`DomainStrategy` — `IPIfNonMatch`.
 
 - **Happ** ([документация](https://www.happ.su/main/ru/dev-docs/routing), [на английском](https://www.happ.su/main/dev-docs/routing)):
   ссылка `happ://routing/onadd/{base64 профиля}` — добавляет профиль и включает его. Генератор собирает её из
@@ -212,7 +221,7 @@ v2rayNG не говорит (кроме тега). **Не проверено н�
 
 ## Hiddify и Karing (sing-box)
 
-Ссылки на rule-set для списка `yandex` (для других — `ru-services`, `vk`):
+Ссылки на rule-set для списка `yandex` (для других — `ru-services`, `vk`, `whitelist`):
 
 ```
 https://raw.githubusercontent.com/anten-ka/aegis/main/sing-box/geosite-aegis-yandex.srs
@@ -279,7 +288,7 @@ rules:
   # ...дальше ваши правила; блокировать — REJECT вместо DIRECT
 ```
 
-Для других списков — `ru-services-…` и `vk-…`. Правила ставьте выше общего правила, которое отправляет всё в VPN.
+Для других списков — `ru-services-…`, `vk-…` и `whitelist-…`. Правила ставьте выше общего правила, которое отправляет всё в VPN.
 С `no-resolve` правило по сетям ловит только подключения по адресу; без него mihomo сверяет с сетями и адреса
 имён (ценой DNS-запроса).
 
@@ -288,7 +297,7 @@ rules:
 Документация: [раздельное туннелирование](https://docs.amnezia.org/ru/documentation/instructions/vpn-split-tunneling).
 
 В настройках раздельного туннелирования сайтов выберите режим «Адреса из списка не должны открываться через
-VPN» и импортируйте `amnezia/yandex.json` (или `ru-services.json`, `vk.json`). Только «мимо VPN»: блокировать
+VPN» и импортируйте `amnezia/yandex.json` (или `ru-services.json`, `vk.json`, `whitelist.json`). Только «мимо VPN»: блокировать
 AmneziaVPN не умеет. Список не обновляется сам — раз в неделю-две скачивайте свежий и импортируйте заново.
 
 ## WireGuard и AmneziaWG (файл конфигурации)
@@ -339,6 +348,9 @@ PostDown = ip route del <адрес сервера>/32
 
 - Адреса и домены — [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (rekryt/iplist, MIT): сайт раз
   в час разрешает домены сервисов через несколько DNS, IPv4 и IPv6. Группы сайта: yandex, russia, vk.
+- Список `whitelist` («Белый список и банки РФ») — [hydraponique/roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite)
+  (MIT, `data/whitelist` и `data/category-ru`): очищается от IP-чекеров, глобальных доменов иностранных банков и общих
+  зон, затем живые A/AAAA-записи доменов проверяются через RIPEstat и `rules/asn-classes.tsv` по тем же правилам.
 - Владелец каждой сети — [RIPEstat](https://stat.ripe.net). Сети владельца — только объявленные сейчас (за
   последние двое суток), а не за две недели.
 - Правила:

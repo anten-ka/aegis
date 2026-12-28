@@ -1,35 +1,36 @@
 # Aegis: маршрутизация к сервисам рунета
 
-**27.12.2026 10:43 UTC** · сборка 132 с · ✅ можно публиковать
+**28.12.2026 09:51 UTC** · сборка 51 с · ✅ можно публиковать
 
 ## Что в списках
 
 | Список | Свои сети целиком | Адресов точечно | Охват, блоков /24 | Строк IPv4 | Строк IPv6 | Доменов | С прошлой сборки |
 |---|---:|---:|---:|---:|---:|---:|---|
 | **Яндекс** | 47 | 743 | 755 | 662 | 83 | 100 | без изменений |
-| **Другие сервисы рунета** | 212 | 2936 | 256 | 2553 | 69 | 307 | +1 / −1 строк |
+| **Другие сервисы рунета** | 212 | 2937 | 256 | 2554 | 69 | 307 | +1 / −0 строк |
 | **ВК** | 33 | 542 | 247 | 463 | 30 | 63 | без изменений |
+| **Белый список и банки РФ** | 189 | 336 | 1105 | 299 | 24 | 481 | первая сборка |
 
 goInstaller на сервере примет не больше 16384 блоков /24 на список. Своя сеть — вся сеть принадлежит сервису по RIPE; точечно — адрес в облаке, у оператора или хостера.
 
 ## Как разобраны адреса сайта
 
-**Яндекс** — 4556 адресов с сайта
+**Яндекс** — 4554 адресов с сайта
 
 | Правило | Адресов | |
 |---|---:|---|
-| своя сеть | 3585 | `███████████████████░░░░░` |
+| своя сеть | 3583 | `███████████████████░░░░░` |
 | адресом | 784 | `████░░░░░░░░░░░░░░░░░░░░` |
 | CDN — не трогаем | 83 | `░░░░░░░░░░░░░░░░░░░░░░░░` |
 | под вопросом | 104 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
 
-**Другие сервисы рунета** — 6054 адресов с сайта
+**Другие сервисы рунета** — 6056 адресов с сайта
 
 | Правило | Адресов | |
 |---|---:|---|
 | своя сеть | 1447 | `██████░░░░░░░░░░░░░░░░░░` |
-| адресом | 3051 | `████████████░░░░░░░░░░░░` |
-| CDN — не трогаем | 1188 | `█████░░░░░░░░░░░░░░░░░░░` |
+| адресом | 3052 | `████████████░░░░░░░░░░░░` |
+| CDN — не трогаем | 1189 | `█████░░░░░░░░░░░░░░░░░░░` |
 | под вопросом | 368 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
 
 **ВК** — 2330 адресов с сайта
@@ -40,6 +41,15 @@ goInstaller на сервере примет не больше 16384 блоко�
 | адресом | 702 | `███████░░░░░░░░░░░░░░░░░` |
 | CDN — не трогаем | 1255 | `█████████████░░░░░░░░░░░` |
 | под вопросом | 210 | `██░░░░░░░░░░░░░░░░░░░░░░` |
+
+**Белый список и банки РФ** — 737 адресов с сайта
+
+| Правило | Адресов | |
+|---|---:|---|
+| своя сеть | 30 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
+| адресом | 512 | `█████████████████░░░░░░░` |
+| CDN — не трогаем | 101 | `███░░░░░░░░░░░░░░░░░░░░░` |
+| под вопросом | 94 | `███░░░░░░░░░░░░░░░░░░░░░` |
 
 ## Сервисы: что попадает в списки
 
@@ -57,8 +67,8 @@ goInstaller на сервере примет не больше 16384 блоко�
 | yandex@media | AS13238 | 69 | 0 | 0 | 2 |
 | yandex@business | AS13238 | 48 | 0 | 0 | 1 |
 | yandex@disk | AS13238 | 41 | 0 | 0 | 0 |
-| yandex@web | AS13238 | 38 | 0 | 0 | 0 |
 | yandex@alice | AS13238 | 36 | 0 | 0 | 0 |
+| yandex@web | AS13238 | 36 | 0 | 0 | 0 |
 | yandex@tools | AS13238 | 32 | 0 | 0 | 0 |
 | yandex@auto.ru | AS13238 | 23 | 2 | 0 | 0 |
 | yandex@other | AS13238 | 13 | 0 | 0 | 0 |
@@ -82,7 +92,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | gosuslugi.ru | AS196747 | 30 | 130 | 2 | 1 |
 | wb.ru | AS57073 | 145 | 7 | 0 | 0 |
 | nalog.ru | — | 0 | 151 | 0 | 2 |
-| t2.ru | — | 0 | 124 | 4 | 14 |
+| t2.ru | — | 0 | 125 | 4 | 14 |
 | gazprombank.ru | AS35022, AS48033 | 81 | 22 | 7 | 0 |
 | rzd.ru | AS20702 | 27 | 60 | 4 | 8 |
 | 2gis.ru | AS197482 | 36 | 45 | 80 | 20 |
@@ -93,7 +103,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | vkusvill.ru | AS213506 | 10 | 35 | 83 | 3 |
 | pochta.ru | AS49002 | 31 | 10 | 0 | 0 |
 | rosreestr.gov.ru | — | 0 | 36 | 0 | 0 |
-| tbank.ru | AS43399 | 15 | 18 | 9 | 1 |
+| tbank.ru | AS43399 | 15 | 18 | 10 | 1 |
 | lamoda.ru | AS57906 | 4 | 23 | 22 | 7 |
 | x5.ru | AS44704 | 17 | 9 | 3 | 0 |
 | avito.ru | AS201012 | 15 | 7 | 46 | 10 |
@@ -151,11 +161,446 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 </details>
 
+<details><summary>Белый список и банки РФ — по каждому сайту</summary>
+
+| Сайт | Свои сети (AS) | Своя сеть | Адресом | CDN | Под вопросом |
+|---|---|---:|---:|---:|---:|
+| aeroflot.ru | — | 0 | 16 | 0 | 0 |
+| gu-st.ru | — | 0 | 16 | 0 | 0 |
+| wink.ru | — | 0 | 16 | 0 | 0 |
+| rzd.ru | — | 0 | 12 | 0 | 0 |
+| mrgcdn.ru | — | 0 | 10 | 0 | 0 |
+| ibamoscow.ru | — | 0 | 8 | 0 | 0 |
+| slavbank.ru | — | 0 | 8 | 0 | 0 |
+| mail.ru | — | 0 | 6 | 0 | 0 |
+| mvk.com | — | 0 | 6 | 0 | 0 |
+| vk.cc | — | 0 | 6 | 0 | 0 |
+| vk.com | AS47541 | 6 | 0 | 0 | 0 |
+| vk.me | — | 0 | 6 | 0 | 0 |
+| vk.ru | — | 0 | 6 | 0 | 0 |
+| vkontakte.ru | — | 0 | 6 | 0 | 0 |
+| vkvideo.ru | — | 0 | 6 | 0 | 0 |
+| yandexadexchange.net | — | 0 | 6 | 0 | 0 |
+| t2.ru | — | 0 | 5 | 0 | 0 |
+| tele2.ru | — | 0 | 5 | 0 | 0 |
+| rncoluminis.ru | — | 0 | 4 | 0 | 0 |
+| ya.ru | — | 0 | 4 | 0 | 0 |
+| yandex.az | — | 0 | 4 | 0 | 0 |
+| yandex.by | — | 0 | 4 | 0 | 0 |
+| yandex.co.il | — | 0 | 4 | 0 | 0 |
+| yandex.com | — | 0 | 4 | 0 | 0 |
+| yandex.com.am | — | 0 | 4 | 0 | 0 |
+| yandex.com.ge | — | 0 | 4 | 0 | 0 |
+| yandex.ee | — | 0 | 4 | 0 | 0 |
+| yandex.eu | — | 0 | 4 | 0 | 0 |
+| yandex.lt | — | 0 | 4 | 0 | 0 |
+| yandex.lv | — | 0 | 4 | 0 | 0 |
+| yandex.md | — | 0 | 4 | 0 | 0 |
+| yandex.ru | AS13238 | 4 | 0 | 0 | 0 |
+| yandex.tj | — | 0 | 4 | 0 | 0 |
+| yandex.tm | — | 0 | 4 | 0 | 0 |
+| yandex.uz | — | 0 | 4 | 0 | 0 |
+| avito.ru | AS201012 | 3 | 0 | 0 | 0 |
+| avito.st | — | 0 | 3 | 0 | 0 |
+| gazeta.ru | — | 0 | 3 | 0 | 0 |
+| government.ru | — | 0 | 3 | 0 | 0 |
+| kremlin.ru | — | 0 | 3 | 0 | 0 |
+| lenta.ru | — | 0 | 3 | 0 | 0 |
+| mycdn.me | — | 0 | 3 | 0 | 0 |
+| okcdn.ru | — | 0 | 3 | 0 | 0 |
+| pochta.ru | — | 0 | 3 | 0 | 0 |
+| rambler.ru | — | 0 | 3 | 0 | 0 |
+| vkcloud-static.ru | — | 0 | 3 | 0 | 0 |
+| wb.ru | AS57073 | 3 | 0 | 0 | 0 |
+| bank.in | — | 0 | 2 | 0 | 0 |
+| clstorage.net | — | 0 | 2 | 0 | 0 |
+| cscampus.ru | — | 0 | 2 | 0 | 0 |
+| dzen.ru | — | 0 | 2 | 0 | 0 |
+| edadeal.io | — | 0 | 2 | 0 | 0 |
+| edadeal.ru | — | 0 | 2 | 0 | 0 |
+| gosuslugi.ru | — | 0 | 2 | 0 | 0 |
+| imgsmail.ru | — | 0 | 2 | 0 | 0 |
+| kinopoisk.ru | — | 0 | 2 | 0 | 0 |
+| megafon.ru | — | 0 | 2 | 0 | 0 |
+| naydex.net | — | 0 | 2 | 0 | 0 |
+| ok.ru | — | 0 | 2 | 0 | 0 |
+| ozon.ru | AS44386 | 2 | 0 | 0 | 0 |
+| ozone.ru | — | 0 | 2 | 0 | 0 |
+| prvbank.ru | — | 0 | 2 | 0 | 0 |
+| rostaxi.org | — | 0 | 2 | 0 | 0 |
+| russiacalling.com | — | 0 | 2 | 0 | 0 |
+| static-storage.net | — | 0 | 2 | 0 | 0 |
+| stv.ru | — | 0 | 2 | 0 | 0 |
+| tamtam.chat | — | 0 | 2 | 0 | 0 |
+| turbopages.org | — | 0 | 2 | 0 | 0 |
+| userapi.com | — | 0 | 2 | 0 | 0 |
+| uxfeedback.ru | — | 0 | 2 | 0 | 0 |
+| vk.design | — | 0 | 2 | 0 | 0 |
+| vk.link | — | 0 | 2 | 0 | 0 |
+| vkuserlive.net | — | 0 | 2 | 0 | 0 |
+| vkuserphoto.ru | — | 0 | 2 | 0 | 0 |
+| vkusnoitochka.ru | — | 0 | 2 | 0 | 0 |
+| vtb.com | — | 0 | 2 | 0 | 0 |
+| vtb.ru | AS24823 | 2 | 0 | 0 | 0 |
+| vtbcareer.com | — | 0 | 2 | 0 | 0 |
+| vtbindia.com | — | 0 | 2 | 0 | 0 |
+| vtbrussia.ru | — | 0 | 2 | 0 | 0 |
+| webvisor.com | — | 0 | 2 | 0 | 0 |
+| wildberries.ru | — | 0 | 2 | 0 | 0 |
+| xn--90ab2c.xn--p1ai | — | 0 | 2 | 0 | 0 |
+| xn--d1acpjx3f.xn--p1ai | — | 0 | 2 | 0 | 0 |
+| yandex-team.ru | — | 0 | 2 | 0 | 0 |
+| yandex.aero | — | 0 | 2 | 0 | 0 |
+| yandex.cloud | — | 0 | 2 | 0 | 0 |
+| yandex.com.ru | — | 0 | 2 | 0 | 0 |
+| yandex.de | — | 0 | 2 | 0 | 0 |
+| yandex.fi | — | 0 | 2 | 0 | 0 |
+| yandex.fr | — | 0 | 2 | 0 | 0 |
+| yandex.jobs | — | 0 | 2 | 0 | 0 |
+| yandex.net | — | 0 | 2 | 0 | 0 |
+| yandex.org | — | 0 | 2 | 0 | 0 |
+| yandex.pl | — | 0 | 2 | 0 | 0 |
+| yandex.st | — | 0 | 2 | 0 | 0 |
+| yandex.tr | — | 0 | 2 | 0 | 0 |
+| yandexwebcache.net | — | 0 | 2 | 0 | 0 |
+| yastat.net | — | 0 | 2 | 0 | 0 |
+| yastatic-net.ru | — | 0 | 2 | 0 | 0 |
+| yastatic.net | — | 0 | 2 | 0 | 0 |
+| 1c.ru | AS61293 | 1 | 0 | 0 | 0 |
+| 1cfresh.com | — | 0 | 1 | 0 | 1 |
+| 1cloud.ru | — | 0 | 1 | 0 | 0 |
+| 1internet.tv | — | 0 | 1 | 0 | 0 |
+| 2gis.ae | — | 0 | 1 | 0 | 0 |
+| 2gis.am | — | 0 | 1 | 0 | 0 |
+| 2gis.az | — | 0 | 1 | 0 | 0 |
+| 2gis.by | — | 0 | 1 | 0 | 0 |
+| 2gis.com | — | 0 | 1 | 0 | 0 |
+| 2gis.ge | — | 0 | 1 | 0 | 0 |
+| 2gis.kg | — | 0 | 1 | 0 | 0 |
+| 2gis.ru | AS197482 | 1 | 0 | 0 | 0 |
+| 2gis.tj | — | 0 | 1 | 0 | 0 |
+| 2gis.uz | — | 0 | 1 | 0 | 0 |
+| 47news.ru | — | 0 | 1 | 0 | 0 |
+| 4meeting.me | — | 0 | 1 | 0 | 0 |
+| 5post.market | — | 0 | 1 | 0 | 0 |
+| abr.ru | AS50640 | 1 | 0 | 0 | 0 |
+| aclub.ru | — | 0 | 1 | 0 | 0 |
+| adfox.ru | — | 0 | 1 | 0 | 0 |
+| alefbank.com | — | 0 | 1 | 0 | 0 |
+| alfa-bank.com | — | 0 | 1 | 0 | 0 |
+| alfa-bank.ru | — | 0 | 1 | 0 | 0 |
+| alfa-finance.com | — | 0 | 1 | 0 | 0 |
+| alfa-fx.com | — | 0 | 1 | 0 | 0 |
+| alfabank.com | — | 0 | 1 | 0 | 0 |
+| alfabank.ru | AS15632 | 1 | 0 | 0 | 0 |
+| alfafinance.biz | — | 0 | 1 | 0 | 0 |
+| alfafinance.ru | — | 0 | 1 | 0 | 0 |
+| alfafuture.com | — | 0 | 1 | 0 | 0 |
+| alfafuture.ru | — | 0 | 1 | 0 | 0 |
+| alfafx.com | — | 0 | 1 | 0 | 0 |
+| alfaleasing.ru | AS211928 | 1 | 0 | 0 | 0 |
+| alfaprivate.com | — | 0 | 1 | 0 | 0 |
+| altai.ru | — | 0 | 1 | 0 | 0 |
+| amur.ru | — | 0 | 1 | 0 | 0 |
+| asia-pay.ru | — | 0 | 1 | 0 | 0 |
+| auto.ru | — | 0 | 1 | 0 | 0 |
+| autowp.ru | — | 0 | 1 | 0 | 0 |
+| baltbank.ru | — | 0 | 1 | 0 | 0 |
+| bankermak.ru | — | 0 | 1 | 0 | 0 |
+| bankline.ru | — | 0 | 1 | 0 | 0 |
+| beeline.ru | — | 0 | 1 | 0 | 0 |
+| beta-bank.com | — | 0 | 1 | 0 | 0 |
+| bitrix24.ru | — | 0 | 1 | 0 | 0 |
+| bronevik.com | — | 0 | 1 | 0 | 0 |
+| bryansk.ru | — | 0 | 1 | 0 | 0 |
+| chuvashia.ru | — | 0 | 1 | 0 | 0 |
+| cikrf.ru | — | 0 | 1 | 0 | 0 |
+| citydrive.ru | — | 0 | 1 | 0 | 0 |
+| commerzbank.ru | — | 0 | 1 | 0 | 0 |
+| corp.ru | — | 0 | 1 | 0 | 0 |
+| dellin.ru | — | 0 | 1 | 0 | 0 |
+| dixy.ru | — | 0 | 1 | 0 | 0 |
+| dnevnik.ru | — | 0 | 1 | 0 | 0 |
+| dns-shop.ru | — | 0 | 1 | 0 | 0 |
+| domclick.ru | — | 0 | 1 | 0 | 0 |
+| drweb.ru | — | 0 | 1 | 0 | 0 |
+| ebs.ru | — | 0 | 1 | 0 | 0 |
+| ekburg.ru | — | 0 | 1 | 0 | 1 |
+| finuslugi.ru | — | 0 | 1 | 0 | 0 |
+| fivepost.ru | — | 0 | 1 | 0 | 0 |
+| fut.ru | — | 0 | 1 | 2 | 0 |
+| goskey.ru | — | 0 | 1 | 0 | 0 |
+| grfc.ru | — | 0 | 1 | 0 | 0 |
+| hh.ru | AS47724 | 1 | 0 | 0 | 0 |
+| i-ola.ru | — | 0 | 1 | 0 | 0 |
+| idx5.ru | — | 0 | 1 | 0 | 0 |
+| izbirkom.ru | — | 0 | 1 | 0 | 0 |
+| jamal.ru | — | 0 | 1 | 0 | 0 |
+| kaluga.ru | — | 0 | 1 | 0 | 0 |
+| kazanexpress.ru | — | 0 | 1 | 0 | 0 |
+| kemerovo.ru | — | 0 | 1 | 0 | 0 |
+| kinescope.io | — | 0 | 1 | 0 | 0 |
+| kinescopecdn.net | — | 0 | 1 | 0 | 0 |
+| kirov.ru | — | 0 | 1 | 0 | 0 |
+| kommersant.ru | — | 0 | 1 | 0 | 0 |
+| kostroma.ru | — | 0 | 1 | 0 | 0 |
+| krasnoyarsk.ru | — | 0 | 1 | 0 | 0 |
+| krasyar.ru | — | 0 | 1 | 0 | 0 |
+| lemanapro.ru | — | 0 | 1 | 0 | 0 |
+| lenta.com | — | 0 | 1 | 0 | 0 |
+| lipetsk.ru | — | 0 | 1 | 0 | 0 |
+| lmru.tech | — | 0 | 1 | 0 | 0 |
+| lumiflex.ru | — | 0 | 1 | 0 | 0 |
+| magadan.ru | — | 0 | 1 | 0 | 0 |
+| mari.ru | — | 0 | 1 | 0 | 0 |
+| max.ru | — | 0 | 1 | 0 | 0 |
+| mm.ru | — | 0 | 1 | 0 | 0 |
+| mnogolososya.ru | — | 0 | 1 | 0 | 0 |
+| moex.com | AS35021 | 1 | 0 | 0 | 0 |
+| mos.ru | — | 0 | 1 | 0 | 0 |
+| mts.ru | — | 0 | 1 | 0 | 0 |
+| mvs-bank.ru | — | 0 | 1 | 0 | 0 |
+| myapelsin.ru | — | 0 | 1 | 0 | 0 |
+| mymts.ru | — | 0 | 1 | 0 | 0 |
+| nalog.ru | — | 0 | 1 | 0 | 0 |
+| netmonet.co | — | 0 | 1 | 0 | 0 |
+| noosferabank.ru | — | 0 | 1 | 0 | 0 |
+| orb.ru | — | 0 | 1 | 0 | 0 |
+| penza.ru | — | 0 | 1 | 0 | 0 |
+| psbank.ru | AS42231 | 1 | 0 | 0 | 0 |
+| psblog.ru | — | 0 | 1 | 0 | 0 |
+| psk.ru | — | 0 | 1 | 0 | 0 |
+| qms.ru | — | 0 | 1 | 0 | 0 |
+| rbc.ru | — | 0 | 1 | 0 | 0 |
+| rkomi.ru | — | 0 | 1 | 0 | 0 |
+| rostelecom.ru | — | 0 | 1 | 0 | 0 |
+| rshb.ru | AS41615 | 1 | 0 | 0 | 0 |
+| rsscenter.cloud | — | 0 | 1 | 0 | 0 |
+| rt.ru | — | 0 | 1 | 0 | 0 |
+| rutube.ru | — | 0 | 1 | 1 | 0 |
+| rutubelist.ru | — | 0 | 1 | 0 | 0 |
+| ryazan.ru | — | 0 | 1 | 0 | 0 |
+| sakhalin.ru | — | 0 | 1 | 0 | 0 |
+| sbermarket.ru | — | 0 | 1 | 0 | 0 |
+| selkombank.ru | — | 0 | 1 | 0 | 0 |
+| sev.ru | — | 0 | 1 | 0 | 0 |
+| sistema-capital.com | — | 0 | 1 | 0 | 0 |
+| smbcr-bank.ru | — | 0 | 1 | 0 | 0 |
+| smolensk.ru | — | 0 | 1 | 0 | 0 |
+| ssb.msk.ru | — | 0 | 1 | 0 | 0 |
+| surgut.ru | — | 0 | 1 | 0 | 0 |
+| svoy.academy | — | 0 | 1 | 0 | 0 |
+| tagbank.ru | — | 0 | 1 | 0 | 0 |
+| tatarstan.ru | — | 0 | 1 | 0 | 0 |
+| taximaxim.ru | — | 0 | 1 | 0 | 0 |
+| tbank-online.com | — | 0 | 1 | 0 | 0 |
+| timeweb.cloud | — | 0 | 1 | 0 | 0 |
+| timeweb.com | — | 0 | 1 | 0 | 0 |
+| tips.tips | — | 0 | 1 | 0 | 0 |
+| tnt-online.ru | — | 0 | 1 | 0 | 0 |
+| tom.ru | — | 0 | 1 | 0 | 0 |
+| topdelivery.ru | — | 0 | 1 | 0 | 0 |
+| tu-tu.ru | — | 0 | 1 | 0 | 0 |
+| tula.ru | — | 0 | 1 | 0 | 0 |
+| tutu.ru | — | 0 | 1 | 0 | 0 |
+| ulan-ude.ru | — | 0 | 1 | 0 | 0 |
+| vgtrk.ru | — | 0 | 1 | 0 | 0 |
+| vk-apps.com | — | 0 | 1 | 0 | 0 |
+| vk-apps.ru | — | 0 | 1 | 0 | 0 |
+| vk-portal.net | — | 0 | 1 | 0 | 0 |
+| vk.company | — | 0 | 1 | 0 | 0 |
+| vk.team | — | 0 | 1 | 0 | 0 |
+| vkgo.app | — | 0 | 1 | 0 | 0 |
+| vklive.app | — | 0 | 1 | 0 | 0 |
+| vkmessenger.app | — | 0 | 1 | 0 | 0 |
+| vkmessenger.com | — | 0 | 1 | 0 | 0 |
+| vkuser.net | — | 0 | 1 | 0 | 0 |
+| vkuseraudio.com | — | 0 | 1 | 0 | 0 |
+| vkuseraudio.net | — | 0 | 1 | 0 | 0 |
+| vkuseraudio.ru | — | 0 | 1 | 0 | 0 |
+| vkusercdn.ru | — | 0 | 1 | 0 | 0 |
+| vkuservideo.com | — | 0 | 1 | 0 | 0 |
+| vkuservideo.net | — | 0 | 1 | 0 | 0 |
+| vkuservideo.ru | — | 0 | 1 | 0 | 0 |
+| vkusvill.ru | — | 0 | 1 | 0 | 0 |
+| vladivostok.ru | — | 0 | 1 | 0 | 0 |
+| vlb100.ru | — | 0 | 1 | 0 | 0 |
+| vologda.ru | — | 0 | 1 | 0 | 0 |
+| vtb-russia.com | — | 0 | 1 | 0 | 0 |
+| vtb.promo | — | 0 | 1 | 0 | 0 |
+| vtb24.com | — | 0 | 1 | 0 | 0 |
+| vtb24.ru | — | 0 | 1 | 0 | 0 |
+| vtbfamily.ru | — | 0 | 1 | 0 | 0 |
+| vtbrussia.com | — | 0 | 1 | 0 | 0 |
+| vtbstrana.ru | — | 0 | 1 | 0 | 0 |
+| x5.ru | AS44704 | 1 | 0 | 0 | 0 |
+| x5.tech | — | 0 | 1 | 0 | 0 |
+| x5club.ru | — | 0 | 1 | 0 | 0 |
+| x5id.ru | — | 0 | 1 | 0 | 0 |
+| x5paket.ru | — | 0 | 1 | 0 | 0 |
+| xn--80aacoonefzg3am8b1fsb.xn--p1ai | — | 0 | 1 | 0 | 0 |
+| xn--80acgfbsl1azdqr.xn--p1ai | — | 0 | 1 | 0 | 0 |
+| yakutia.ru | — | 0 | 1 | 0 | 0 |
+| yaroslavl.ru | — | 0 | 1 | 0 | 0 |
+| yota.ru | — | 0 | 1 | 0 | 1 |
+| youla.io | — | 0 | 1 | 0 | 0 |
+| youla.ru | — | 0 | 1 | 0 | 0 |
+| zentotem.net | — | 0 | 1 | 0 | 0 |
+| 2gis.com.cy | — | 0 | 0 | 0 | 2 |
+| 2gis.cz | — | 0 | 0 | 0 | 2 |
+| 2gis.kz | — | 0 | 0 | 0 | 2 |
+| 2gis.ua | — | 0 | 0 | 2 | 0 |
+| 5ka.ru | — | 0 | 0 | 1 | 0 |
+| animego.me | — | 0 | 0 | 1 | 0 |
+| ankb.ru | — | 0 | 0 | 0 | 1 |
+| appstorrent.ru | — | 0 | 0 | 2 | 0 |
+| arkhangelsk.ru | — | 0 | 0 | 0 | 1 |
+| astrakhan.ru | — | 0 | 0 | 0 | 1 |
+| av.ru | — | 0 | 0 | 1 | 0 |
+| avtoto.ru | — | 0 | 0 | 1 | 0 |
+| bank-arzamas.ru | — | 0 | 0 | 0 | 1 |
+| bank-credit-suisse-moscow.ru | — | 0 | 0 | 0 | 1 |
+| bank131.com | — | 0 | 0 | 4 | 0 |
+| banka-ui.dev | — | 0 | 0 | 1 | 0 |
+| banki.ru | — | 0 | 0 | 0 | 1 |
+| belgorod.ru | — | 0 | 0 | 0 | 1 |
+| bfa.ru | — | 0 | 0 | 0 | 1 |
+| buryatia.ru | — | 0 | 0 | 4 | 0 |
+| cbr.ru | — | 0 | 0 | 1 | 0 |
+| cdn-tinkoff.ru | — | 0 | 0 | 1 | 0 |
+| chel.ru | — | 0 | 0 | 0 | 1 |
+| chelyabinsk.ru | — | 0 | 0 | 0 | 1 |
+| chita.ru | — | 0 | 0 | 0 | 1 |
+| chizhik.club | — | 0 | 0 | 1 | 0 |
+| chukotka.ru | — | 0 | 0 | 0 | 1 |
+| credistory.ru | — | 0 | 0 | 1 | 0 |
+| credit-zenit.ru | — | 0 | 0 | 2 | 0 |
+| crimea.ru | — | 0 | 0 | 0 | 1 |
+| csat.ru | — | 0 | 0 | 0 | 1 |
+| dbo-dengi.online | — | 0 | 0 | 0 | 1 |
+| dodopizza.ru | — | 0 | 0 | 1 | 0 |
+| dom.ru | — | 0 | 0 | 1 | 0 |
+| donationalerts.com | — | 0 | 0 | 1 | 0 |
+| e5.ru | — | 0 | 0 | 1 | 0 |
+| emias.info | — | 0 | 0 | 1 | 0 |
+| fastvps.ru | — | 0 | 0 | 0 | 1 |
+| fix-price.com | — | 0 | 0 | 1 | 0 |
+| forshtadt.ru | — | 0 | 0 | 1 | 0 |
+| freestylediabetes.ru | — | 0 | 0 | 0 | 1 |
+| gazprombank.ru | — | 0 | 0 | 1 | 0 |
+| gazprombank.tech | — | 0 | 0 | 1 | 0 |
+| gazprompay.ru | — | 0 | 0 | 1 | 0 |
+| gorodpay.ru | — | 0 | 0 | 1 | 0 |
+| gpb.ru | — | 0 | 0 | 1 | 0 |
+| gpmdi.ru | — | 0 | 0 | 1 | 0 |
+| hematonix.ru | — | 0 | 0 | 0 | 1 |
+| ican-sinocare.ru | — | 0 | 0 | 1 | 0 |
+| irk.ru | — | 0 | 0 | 1 | 0 |
+| irkutsk.ru | — | 0 | 0 | 0 | 1 |
+| ivanovo.ru | — | 0 | 0 | 0 | 1 |
+| iz.ru | — | 0 | 0 | 1 | 0 |
+| izhevsk.ru | — | 0 | 0 | 0 | 1 |
+| jivo.ru | — | 0 | 0 | 0 | 1 |
+| jivochat.com | — | 0 | 0 | 0 | 1 |
+| jivosite.com | — | 0 | 0 | 0 | 1 |
+| jpmorgan.ru | — | 0 | 0 | 0 | 3 |
+| jx5.ru | — | 0 | 0 | 1 | 0 |
+| karelia.ru | — | 0 | 0 | 0 | 1 |
+| kaspersky.com | — | 0 | 0 | 0 | 1 |
+| kaspersky.ru | — | 0 | 0 | 1 | 0 |
+| kazan.ru | — | 0 | 0 | 4 | 0 |
+| kchr.ru | — | 0 | 0 | 1 | 0 |
+| khakassia.ru | — | 0 | 0 | 0 | 1 |
+| khv.ru | — | 0 | 0 | 0 | 1 |
+| korona.com | — | 0 | 0 | 2 | 0 |
+| kp.ru | — | 0 | 0 | 0 | 1 |
+| krd.ru | — | 0 | 0 | 1 | 0 |
+| kuper.ru | — | 0 | 0 | 1 | 0 |
+| kurgan.ru | — | 0 | 0 | 0 | 1 |
+| kursk.ru | — | 0 | 0 | 0 | 1 |
+| lava.ru | — | 0 | 0 | 0 | 1 |
+| magnit.ru | — | 0 | 0 | 1 | 0 |
+| mangalib.me | — | 0 | 0 | 0 | 1 |
+| mari-el.ru | — | 0 | 0 | 0 | 2 |
+| medtrum.eu | — | 0 | 0 | 0 | 1 |
+| medtrum.ru | — | 0 | 0 | 0 | 1 |
+| megamarket.ru | — | 0 | 0 | 1 | 0 |
+| memealerts.com | — | 0 | 0 | 1 | 0 |
+| mgfoms.ru | — | 0 | 0 | 0 | 1 |
+| mirpayonline.ru | — | 0 | 0 | 0 | 1 |
+| miya-news.online | — | 0 | 0 | 0 | 1 |
+| mosreg.ru | — | 0 | 0 | 1 | 0 |
+| mtsdengi.ru | — | 0 | 0 | 0 | 1 |
+| murmansk.ru | — | 0 | 0 | 0 | 1 |
+| nbki.ru | — | 0 | 0 | 1 | 0 |
+| nn.ru | — | 0 | 0 | 0 | 1 |
+| novosibirsk.ru | — | 0 | 0 | 0 | 1 |
+| nsk.ru | — | 0 | 0 | 0 | 1 |
+| nspk.ru | — | 0 | 0 | 1 | 0 |
+| okko.sport | — | 0 | 0 | 1 | 0 |
+| okko.tv | — | 0 | 0 | 1 | 0 |
+| okolo.app | — | 0 | 0 | 0 | 3 |
+| omsk.ru | — | 0 | 0 | 0 | 1 |
+| perekrestok.ru | — | 0 | 0 | 1 | 0 |
+| perm.ru | — | 0 | 0 | 0 | 1 |
+| pskov.ru | — | 0 | 0 | 1 | 0 |
+| ptz.ru | — | 0 | 0 | 0 | 1 |
+| pvubank.com | — | 0 | 0 | 1 | 0 |
+| redheadsound.studio | — | 0 | 0 | 1 | 0 |
+| rkbank.ru | — | 0 | 0 | 4 | 0 |
+| rzd-bonus.ru | — | 0 | 0 | 0 | 1 |
+| samara.ru | — | 0 | 0 | 1 | 0 |
+| saratov.ru | — | 0 | 0 | 0 | 1 |
+| sber.ws | — | 0 | 0 | 0 | 1 |
+| sbercoin.com | — | 0 | 0 | 4 | 0 |
+| sbermegamarket.ru | — | 0 | 0 | 1 | 0 |
+| sbpgpb.ru | — | 0 | 0 | 1 | 0 |
+| spvb.ru | — | 0 | 0 | 1 | 0 |
+| tambov.ru | — | 0 | 0 | 0 | 2 |
+| taxsee.com | — | 0 | 0 | 0 | 1 |
+| tilda.cc | — | 0 | 0 | 0 | 1 |
+| tochka-tech.com | — | 0 | 0 | 0 | 1 |
+| tochka.com | — | 0 | 0 | 1 | 0 |
+| tomsk.ru | — | 0 | 0 | 0 | 1 |
+| trbcdn.net | — | 0 | 0 | 1 | 0 |
+| tsk.ru | — | 0 | 0 | 0 | 1 |
+| tuva.ru | — | 0 | 0 | 0 | 1 |
+| tver.ru | — | 0 | 0 | 0 | 1 |
+| tyumen.ru | — | 0 | 0 | 0 | 1 |
+| udm.ru | — | 0 | 0 | 0 | 1 |
+| udmurtia.ru | — | 0 | 0 | 0 | 2 |
+| usedesk.ru | — | 0 | 0 | 1 | 0 |
+| victoria-group.ru | — | 0 | 0 | 1 | 0 |
+| vl.ru | — | 0 | 0 | 0 | 1 |
+| volgograd.ru | — | 0 | 0 | 1 | 0 |
+| vrn.ru | — | 0 | 0 | 0 | 1 |
+| vtbglobalperspectives.com | — | 0 | 0 | 0 | 2 |
+| westernunion.ru | — | 0 | 0 | 0 | 2 |
+| whoosh.bike | — | 0 | 0 | 1 | 0 |
+| windsurf.com | — | 0 | 0 | 1 | 0 |
+| x5l.ru | — | 0 | 0 | 1 | 0 |
+| x5q.ru | — | 0 | 0 | 1 | 0 |
+| x5static.net | — | 0 | 0 | 1 | 0 |
+| xn----7sb7akeedqd.xn--p1ai | — | 0 | 0 | 0 | 1 |
+| xn--80ajghhoc2aj1c8b.xn--p1ai | — | 0 | 0 | 1 | 0 |
+| xn--b1aew.xn--p1ai | — | 0 | 0 | 2 | 0 |
+| yamal.ru | — | 0 | 0 | 0 | 1 |
+| yandex.com.tr | — | 0 | 0 | 0 | 2 |
+| yandex.kz | — | 0 | 0 | 0 | 2 |
+| yandexcom.net | — | 0 | 0 | 2 | 0 |
+| yandexwebcache.org | — | 0 | 0 | 4 | 0 |
+| yoobusiness.ru | — | 0 | 0 | 1 | 0 |
+| zdrav10.ru | — | 0 | 0 | 0 | 2 |
+| ziraatbank.ru | — | 0 | 0 | 0 | 1 |
+| zr.ru | — | 0 | 0 | 4 | 0 |
+
+</details>
+
 ## Домены
 
-Имя покрывает и поддомены. Яндекс — 100, Другие сервисы рунета — 307, ВК — 63.
+Имя покрывает и поддомены. Яндекс — 100, Другие сервисы рунета — 307, ВК — 63, Белый список и банки РФ — 481.
 
-Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, yandexcloud.kz — 1, adjust.com — 1, dbankcloud.com — 1.
+Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, yandexcloud.kz — 1, dbankcloud.com — 1, adjust.com — 1.
 
 Зоны с чужими сайтами (com.ru, msk.ru, площадки вроде tilda.ws) целиком в списки не берём: не встретились.
 
@@ -163,58 +608,156 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 Как подключить — README репозитория и [генератор маршрутизации](https://aegis-routing.github.io/).
 
-<details><summary>48 файлов</summary>
+<details><summary>146 файлов</summary>
 
 | Для чего | Файл | Записей | Размер |
 |---|---|---:|---:|
-| Xray | `xray/aegis-ip.dat` | 3860 | 40 КБ |
-| Xray | `xray/aegis-site.dat` | 470 | 10 КБ |
+| Xray | `xray/aegis-ip.dat` | 4184 | 43 КБ |
+| Xray | `xray/aegis-site.dat` | 951 | 18 КБ |
 | mihomo | `mihomo/yandex-ip.txt` | 745 | 13 КБ |
 | mihomo | `mihomo/yandex-domain.txt` | 100 | 1 КБ |
 | AmneziaVPN | `amnezia/yandex.json` | 662 | 34 КБ |
 | sing-box | `sing-box/geosite-aegis-yandex.json` | 100 | 2 КБ |
 | sing-box | `sing-box/geoip-aegis-yandex.json` | 745 | 18 КБ |
 | Shadowrocket | `shadowrocket/yandex.list` | 845 | 30 КБ |
-| mihomo | `mihomo/ru-services-ip.txt` | 2622 | 44 КБ |
+| mihomo | `mihomo/ru-services-ip.txt` | 2623 | 44 КБ |
 | mihomo | `mihomo/ru-services-domain.txt` | 307 | 6 КБ |
-| AmneziaVPN | `amnezia/ru-services.json` | 2553 | 130 КБ |
+| AmneziaVPN | `amnezia/ru-services.json` | 2554 | 130 КБ |
 | sing-box | `sing-box/geosite-aegis-ru-services.json` | 307 | 8 КБ |
-| sing-box | `sing-box/geoip-aegis-ru-services.json` | 2622 | 62 КБ |
-| Shadowrocket | `shadowrocket/ru-services.list` | 2929 | 103 КБ |
+| sing-box | `sing-box/geoip-aegis-ru-services.json` | 2623 | 62 КБ |
+| Shadowrocket | `shadowrocket/ru-services.list` | 2930 | 103 КБ |
 | mihomo | `mihomo/vk-ip.txt` | 493 | 8 КБ |
 | mihomo | `mihomo/vk-domain.txt` | 63 | 873 Б |
 | AmneziaVPN | `amnezia/vk.json` | 463 | 24 КБ |
 | sing-box | `sing-box/geosite-aegis-vk.json` | 63 | 1 КБ |
 | sing-box | `sing-box/geoip-aegis-vk.json` | 493 | 12 КБ |
 | Shadowrocket | `shadowrocket/vk.list` | 556 | 19 КБ |
+| mihomo | `mihomo/whitelist-ip.txt` | 323 | 6 КБ |
+| mihomo | `mihomo/whitelist-domain.txt` | 481 | 6 КБ |
+| AmneziaVPN | `amnezia/whitelist.json` | 299 | 15 КБ |
+| sing-box | `sing-box/geosite-aegis-whitelist.json` | 481 | 9 КБ |
+| sing-box | `sing-box/geoip-aegis-whitelist.json` | 323 | 8 КБ |
+| Shadowrocket | `shadowrocket/whitelist.list` | 804 | 24 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-compact.txt` | 381 | 5 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-full.txt` | 6835 | 131 КБ |
-| Happ / INCY | `happ/yandex-direct.json` | 1 | 534 Б |
-| Happ / INCY | `happ/yandex-block.json` | 1 | 532 Б |
+| Happ / INCY | `happ/yandex-direct.json` | 1 | 712 Б |
+| Happ / INCY | `happ/yandex-direct-gg.json` | 1 | 704 Б |
+| Happ / INCY | `happ/yandex-direct-nodns.json` | 1 | 534 Б |
+| Happ / INCY | `happ/yandex-block.json` | 1 | 710 Б |
+| Happ / INCY | `happ/yandex-block-gg.json` | 1 | 702 Б |
+| Happ / INCY | `happ/yandex-block-nodns.json` | 1 | 532 Б |
 | WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-compact.txt` | 1264 | 19 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-full.txt` | 20838 | 389 КБ |
-| Happ / INCY | `happ/ru-services-direct.json` | 1 | 549 Б |
-| Happ / INCY | `happ/ru-services-block.json` | 1 | 547 Б |
+| WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-full.txt` | 20849 | 389 КБ |
+| Happ / INCY | `happ/ru-services-direct.json` | 1 | 727 Б |
+| Happ / INCY | `happ/ru-services-direct-gg.json` | 1 | 719 Б |
+| Happ / INCY | `happ/ru-services-direct-nodns.json` | 1 | 549 Б |
+| Happ / INCY | `happ/ru-services-block.json` | 1 | 725 Б |
+| Happ / INCY | `happ/ru-services-block-gg.json` | 1 | 717 Б |
+| Happ / INCY | `happ/ru-services-block-nodns.json` | 1 | 547 Б |
 | WireGuard / AmneziaWG | `wireguard/vk-allowedips-compact.txt` | 405 | 6 КБ |
 | WireGuard / AmneziaWG | `wireguard/vk-allowedips-full.txt` | 4803 | 88 КБ |
-| Happ / INCY | `happ/vk-direct.json` | 1 | 522 Б |
-| Happ / INCY | `happ/vk-block.json` | 1 | 520 Б |
+| Happ / INCY | `happ/vk-direct.json` | 1 | 700 Б |
+| Happ / INCY | `happ/vk-direct-gg.json` | 1 | 692 Б |
+| Happ / INCY | `happ/vk-direct-nodns.json` | 1 | 522 Б |
+| Happ / INCY | `happ/vk-block.json` | 1 | 698 Б |
+| Happ / INCY | `happ/vk-block-gg.json` | 1 | 690 Б |
+| Happ / INCY | `happ/vk-block-nodns.json` | 1 | 520 Б |
+| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-compact.txt` | 943 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-full.txt` | 4111 | 75 КБ |
+| Happ / INCY | `happ/whitelist-direct.json` | 1 | 734 Б |
+| Happ / INCY | `happ/whitelist-direct-gg.json` | 1 | 726 Б |
+| Happ / INCY | `happ/whitelist-direct-nodns.json` | 1 | 556 Б |
+| Happ / INCY | `happ/whitelist-block.json` | 1 | 732 Б |
+| Happ / INCY | `happ/whitelist-block-gg.json` | 1 | 724 Б |
+| Happ / INCY | `happ/whitelist-block-nodns.json` | 1 | 554 Б |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-compact.txt` | 1378 | 21 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-full.txt` | 26092 | 494 КБ |
-| Happ / INCY | `happ/yandex_ru-services-direct.json` | 2 | 590 Б |
-| Happ / INCY | `happ/yandex_ru-services-block.json` | 2 | 588 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-full.txt` | 26103 | 494 КБ |
+| Happ / INCY | `happ/yandex_ru-services-direct.json` | 2 | 768 Б |
+| Happ / INCY | `happ/yandex_ru-services-direct-gg.json` | 2 | 760 Б |
+| Happ / INCY | `happ/yandex_ru-services-direct-nodns.json` | 2 | 590 Б |
+| Happ / INCY | `happ/yandex_ru-services-block.json` | 2 | 766 Б |
+| Happ / INCY | `happ/yandex_ru-services-block-gg.json` | 2 | 758 Б |
+| Happ / INCY | `happ/yandex_ru-services-block-nodns.json` | 2 | 588 Б |
 | WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-compact.txt` | 552 | 8 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-full.txt` | 10527 | 200 КБ |
-| Happ / INCY | `happ/yandex_vk-direct.json` | 2 | 563 Б |
-| Happ / INCY | `happ/yandex_vk-block.json` | 2 | 561 Б |
+| Happ / INCY | `happ/yandex_vk-direct.json` | 2 | 741 Б |
+| Happ / INCY | `happ/yandex_vk-direct-gg.json` | 2 | 733 Б |
+| Happ / INCY | `happ/yandex_vk-direct-nodns.json` | 2 | 563 Б |
+| Happ / INCY | `happ/yandex_vk-block.json` | 2 | 739 Б |
+| Happ / INCY | `happ/yandex_vk-block-gg.json` | 2 | 731 Б |
+| Happ / INCY | `happ/yandex_vk-block-nodns.json` | 2 | 561 Б |
 | WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-compact.txt` | 1414 | 21 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-full.txt` | 23921 | 449 КБ |
-| Happ / INCY | `happ/ru-services_vk-direct.json` | 2 | 578 Б |
-| Happ / INCY | `happ/ru-services_vk-block.json` | 2 | 576 Б |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-full.txt` | 23932 | 449 КБ |
+| Happ / INCY | `happ/ru-services_vk-direct.json` | 2 | 756 Б |
+| Happ / INCY | `happ/ru-services_vk-direct-gg.json` | 2 | 748 Б |
+| Happ / INCY | `happ/ru-services_vk-direct-nodns.json` | 2 | 578 Б |
+| Happ / INCY | `happ/ru-services_vk-block.json` | 2 | 754 Б |
+| Happ / INCY | `happ/ru-services_vk-block-gg.json` | 2 | 746 Б |
+| Happ / INCY | `happ/ru-services_vk-block-nodns.json` | 2 | 576 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-compact.txt` | 943 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-full.txt` | 10197 | 193 КБ |
+| Happ / INCY | `happ/yandex_whitelist-direct.json` | 2 | 775 Б |
+| Happ / INCY | `happ/yandex_whitelist-direct-gg.json` | 2 | 767 Б |
+| Happ / INCY | `happ/yandex_whitelist-direct-nodns.json` | 2 | 597 Б |
+| Happ / INCY | `happ/yandex_whitelist-block.json` | 2 | 773 Б |
+| Happ / INCY | `happ/yandex_whitelist-block-gg.json` | 2 | 765 Б |
+| Happ / INCY | `happ/yandex_whitelist-block-nodns.json` | 2 | 595 Б |
+| WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-allowedips-compact.txt` | 1580 | 24 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-allowedips-full.txt` | 22594 | 425 КБ |
+| Happ / INCY | `happ/ru-services_whitelist-direct.json` | 2 | 790 Б |
+| Happ / INCY | `happ/ru-services_whitelist-direct-gg.json` | 2 | 782 Б |
+| Happ / INCY | `happ/ru-services_whitelist-direct-nodns.json` | 2 | 612 Б |
+| Happ / INCY | `happ/ru-services_whitelist-block.json` | 2 | 788 Б |
+| Happ / INCY | `happ/ru-services_whitelist-block-gg.json` | 2 | 780 Б |
+| Happ / INCY | `happ/ru-services_whitelist-block-nodns.json` | 2 | 610 Б |
+| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-compact.txt` | 967 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-full.txt` | 7395 | 135 КБ |
+| Happ / INCY | `happ/vk_whitelist-direct.json` | 2 | 763 Б |
+| Happ / INCY | `happ/vk_whitelist-direct-gg.json` | 2 | 755 Б |
+| Happ / INCY | `happ/vk_whitelist-direct-nodns.json` | 2 | 585 Б |
+| Happ / INCY | `happ/vk_whitelist-block.json` | 2 | 761 Б |
+| Happ / INCY | `happ/vk_whitelist-block-gg.json` | 2 | 753 Б |
+| Happ / INCY | `happ/vk_whitelist-block-nodns.json` | 2 | 583 Б |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-compact.txt` | 1512 | 23 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-full.txt` | 28790 | 546 КБ |
-| Happ / INCY | `happ/yandex_ru-services_vk-direct.json` | 3 | 619 Б |
-| Happ / INCY | `happ/yandex_ru-services_vk-block.json` | 3 | 617 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-full.txt` | 28801 | 546 КБ |
+| Happ / INCY | `happ/yandex_ru-services_vk-direct.json` | 3 | 797 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-direct-gg.json` | 3 | 789 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-direct-nodns.json` | 3 | 619 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-block.json` | 3 | 795 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-block-gg.json` | 3 | 787 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-block-nodns.json` | 3 | 617 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-allowedips-compact.txt` | 1580 | 24 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-allowedips-full.txt` | 27958 | 532 КБ |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-direct.json` | 3 | 831 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-direct-gg.json` | 3 | 823 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-direct-nodns.json` | 3 | 653 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-block.json` | 3 | 829 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-block-gg.json` | 3 | 821 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-block-nodns.json` | 3 | 651 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-compact.txt` | 967 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-full.txt` | 13131 | 248 КБ |
+| Happ / INCY | `happ/yandex_vk_whitelist-direct.json` | 3 | 804 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-direct-gg.json` | 3 | 796 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-direct-nodns.json` | 3 | 626 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-block.json` | 3 | 802 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-block-gg.json` | 3 | 794 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-block-nodns.json` | 3 | 624 Б |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-allowedips-compact.txt` | 1604 | 24 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-allowedips-full.txt` | 25121 | 473 КБ |
+| Happ / INCY | `happ/ru-services_vk_whitelist-direct.json` | 3 | 819 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-direct-gg.json` | 3 | 811 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-direct-nodns.json` | 3 | 641 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-block.json` | 3 | 817 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-block-gg.json` | 3 | 809 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-block-nodns.json` | 3 | 639 Б |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-allowedips-compact.txt` | 1604 | 24 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-allowedips-full.txt` | 30284 | 575 КБ |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct.json` | 4 | 860 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct-gg.json` | 4 | 852 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct-nodns.json` | 4 | 682 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block.json` | 4 | 858 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block-gg.json` | 4 | 850 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block-nodns.json` | 4 | 680 Б |
 
 </details>
 
@@ -224,27 +767,28 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 | AS | Владелец по RIPE | Адресов | Где встретился |
 |---|---|---:|---|
-| AS45102 | ALIBABA-CN-NET - Alibaba (US) Technology Co., Ltd. | 59 | aliexpress.ru, rustore.ru |
+| AS45102 | ALIBABA-CN-NET - Alibaba (US) Technology Co., Ltd. | 61 | aliexpress.ru, medtrum.eu, medtrum.ru, rustore.ru |
 | AS199524 | GCORE G-Core Labs S.A. | 32 | alfabank.ru, megafon.ru, vtb.ru, yandex@cdn |
 | AS211914 | AERCA-NET AER-CA LLC | 27 | aliexpress.ru |
 | AS6762 | SEABONE-NET TELECOM ITALIA SPARKLE S.p.A. | 26 | aliexpress.ru |
+| AS49063 | DTLN Data Storage Center JSC | 20 | 1cfresh.com, 2gis.ru, beeline.ru, detmir.ru |
 | AS1299 | TWELVE99 Arelion Sweden AB | 19 | aliexpress.ru, avito.ru |
-| AS49063 | DTLN Data Storage Center JSC | 17 | 2gis.ru, beeline.ru, detmir.ru, mos.ru |
 | AS21051 | NIVAL-AS ASTRUM LLC | 16 | mail.ru, vk@vkplay.ru |
 | AS54994 | ML-1432-54994 - Meteverse Limited. | 15 | mts.ru |
+| AS201589 | EdgeAmLLC EDGEAM LLC | 15 | alfabank.ru, jivo.ru, jivochat.com, jivosite.com |
 | AS25513 | ASN-MGTS-USPD PJSC Moscow city telephone network | 13 | mos.ru |
 | AS19750 | AS-CRITEO - Criteo Corp. | 12 | lamoda.ru, skillbox.ru, skillfactory.ru |
-| AS201589 | EdgeAmLLC EDGEAM LLC | 12 | alfabank.ru, mail.ru, megafon.ru |
+| AS43298 | StormNetworks Storm Networks LLC | 11 | alfabank.ru, banki.ru, fastvps.ru, habr.com |
 | AS62268 | E-Moskva-AS Joint Stock Company Electronic Moscow | 11 | mos.ru |
+| AS200107 | KL-EXT Kaspersky Lab Switzerland GmbH | 11 | kaspersky.com, magnit.ru |
 | AS9002 | RETN-AS RETN Limited | 10 | yandex@cdn, yandex@media |
-| AS43647 | AS-SERVERCORE-UZ SERVERCORE CIS FE LLC | 10 | yandex.ru |
-| AS199669 | ATLEX-AS Okay-Telecom Ltd. | 10 | mts.ru, skillbox.ru |
 
-…и ещё 156 AS.
+…и ещё 195 AS.
 
 ## Проверки
 
-- ✅ все проверки пройдены
-- RIPE: 932 запросов, из кеша 1937 блоков из 2537, без ответа 0
+- ✅ блокирующих ошибок нет, замечания ниже
+- ⚠️ предел новых блоков на эту сборку поднят вручную: 2000
+- RIPE: 282 запросов, из кеша 2518 блоков из 2690, без ответа 0
 
-Источники: [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (MIT, rekryt/iplist) · [RIPEstat](https://stat.ripe.net) · правила — `rules/asn-classes.tsv` · [генератор маршрутизации](https://aegis-routing.github.io/).
+Источники: [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (MIT, rekryt/iplist) · [roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite) (MIT, hydraponique/roscomvpn-geosite) · [RIPEstat](https://stat.ripe.net) · правила — `rules/asn-classes.tsv` · [генератор маршрутизации](https://aegis-routing.github.io/).

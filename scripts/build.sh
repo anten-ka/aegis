@@ -1,10 +1,10 @@
 #!/bin/bash
-# Aegis: сборка списков «Яндекс», «Другие сервисы рунета» и «ВК».
+# Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «Белый список и банки РФ».
 #
 # Скачивание — curl со своим конфигом и повторами (4 попытки, паузы 2, 4, 8 с;
 # повторяем только сетевой сбой и 5xx/429/408 — как сетевой слой goInstaller).
-# Разбор и проверки — python3 -I scripts/build.py. Сайт, RIPEstat и список сетей
-# Telegram открыты. api.github.com/meta без ключа отвечает 60 раз в час на адрес, а адреса
+# Разбор и проверки — python3 -I scripts/build.py. Сайт, roscomvpn-geosite, RIPEstat и
+# список сетей Telegram открыты. api.github.com/meta без ключа отвечает 60 раз в час на адрес, а адреса
 # машин GitHub общие: в Action ключ запуска (GH_TOKEN, только чтение) уходит в отдельный
 # конфиг curl 0600 только для api.github.com — не в argv. Не ответил и он — сети GitHub
 # из прошлой сборки (cache/github-nets.txt) и строка на панели.
@@ -64,6 +64,227 @@ echo "Сайт: адреса и домены групп yandex, russia и vk" >&
 fetch "сайт, IPv4" "$site/?format=custom&data=ip4&$groups&template=$tpl" "$work/site-ip4.txt"
 fetch "сайт, IPv6" "$site/?format=custom&data=ip6&$groups&template=$tpl" "$work/site-ip6.txt"
 fetch "сайт, домены" "$site/?format=custom&data=domains&$groups&template=$tpl" "$work/site-domains.txt"
+
+wl_base="${AEGIS_WHITELIST_BASE:-https://raw.githubusercontent.com/hydraponique/roscomvpn-geosite/master/data}"
+echo "Белый список и банки РФ: hydraponique/roscomvpn-geosite" >&2
+if fetch "roscomvpn whitelist" "$wl_base/whitelist" "$work/roscom-whitelist.txt" "$cfg" warning &&
+   fetch "roscomvpn category-ru" "$wl_base/category-ru" "$work/roscom-category-ru.txt" "$cfg" warning; then
+    wl_mode="live"
+elif [ -s "$prev/mihomo/whitelist-domain.txt" ]; then
+    wl_mode="prev"
+    echo "::warning::roscomvpn-geosite не скачался — взяты домены и адреса из прошлой сборки" >&2
+    echo "Белый список (roscomvpn-geosite): не скачался — взят из прошлой сборки" >> "$work/never-note"
+else
+    echo "::error::roscomvpn-geosite не скачался, и прошлого списка whitelist нет" >&2
+    exit 1
+fi
+python3 -I - "$here/build.py" "$work" "$prev" "$wl_mode" <<'PY'
+import importlib.util, ipaddress as ia, os, random, socket, struct, sys
+from concurrent.futures import ThreadPoolExecutor
+
+build_py, work, prev, mode = sys.argv[1:5]
+spec = importlib.util.spec_from_file_location('aegis_build', build_py)
+B = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(B)
+
+never_names = ('github.com', 'githubusercontent.com', 'telegram.org', 't.me')
+
+
+def allowed_domain(d):
+    return (bool(B.HOST.match(d))
+            and not B.zone_refused(d)
+            and not B.SHARED.search(d)
+            and not any(d == x or d.endswith('.' + x) for x in never_names)
+            and not any(d == x or d.endswith('.' + x) for x in B.CHECKERS_AND_GLOBAL))
+
+
+doms = set()
+if mode == 'live':
+    for fn in ('roscom-whitelist.txt', 'roscom-category-ru.txt'):
+        for raw in open(os.path.join(work, fn), encoding='utf-8'):
+            s = raw.split('#', 1)[0].strip()
+            if not s:
+                continue
+            tok = s.split()[0].lower()
+            if tok.startswith(('regexp:', 'keyword:', 'include:')):
+                continue
+            if tok.startswith('domain:'):
+                d = tok[7:]
+            elif tok.startswith('full:'):
+                d = tok[5:]
+            elif ':' in tok:
+                continue
+            else:
+                d = tok
+            d = d.rstrip('.')
+            if allowed_domain(d):
+                doms.add(d)
+else:
+    for raw in open(os.path.join(prev, 'mihomo', 'whitelist-domain.txt'), encoding='utf-8'):
+        s = raw.strip().lower()
+        if s.startswith('+.'):
+            s = s[2:]
+        s = s.rstrip('.')
+        if allowed_domain(s):
+            doms.add(s)
+
+if len(doms) < 20:
+    sys.exit('в whitelist почти нет доменов (%d)' % len(doms))
+
+with open(os.path.join(work, 'site-domains.txt'), 'a', encoding='utf-8') as fh:
+    for d in sorted(doms):
+        base = B.base_of(d)
+        if B.NAME.match(base):
+            fh.write('whitelist %s %s\n' % (base, d))
+
+resolvers = []
+try:
+    for ln in open('/etc/resolv.conf', encoding='utf-8'):
+        f = ln.split()
+        if len(f) >= 2 and f[0] == 'nameserver':
+            try:
+                ns = ia.ip_address(f[1].split('%', 1)[0])
+                resolvers.append((socket.AF_INET6 if ns.version == 6 else socket.AF_INET, str(ns)))
+            except ValueError:
+                pass
+except OSError:
+    pass
+
+
+def good_ip(ip):
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        return False
+    return not (ip.is_private or ip.is_reserved or ip.is_multicast or
+                ip.is_loopback or ip.is_link_local or ip.is_unspecified)
+
+
+def dns_aaaa(domain):
+    if not resolvers:
+        return ()
+    fam, server = resolvers[0]
+    txid = random.randrange(1, 65535)
+    try:
+        labels = b''.join(bytes([len(p)]) + p.encode('ascii') for p in domain.split('.')) + b'\x00'
+    except (UnicodeEncodeError, ValueError):
+        return ()
+    req = struct.pack('!HHHHHH', txid, 0x0100, 1, 0, 0, 0) + labels + struct.pack('!HH', 28, 1)
+    s = socket.socket(fam, socket.SOCK_DGRAM)
+    s.settimeout(4)
+    try:
+        s.sendto(req, (server, 53))
+        data, _ = s.recvfrom(4096)
+    except OSError:
+        return ()
+    finally:
+        s.close()
+    if len(data) < 12 or struct.unpack('!H', data[:2])[0] != txid:
+        return ()
+    qd, an = struct.unpack('!HH', data[4:8])
+    pos = 12
+
+    def skip_name(p):
+        while p < len(data):
+            ln = data[p]
+            if ln == 0:
+                return p + 1
+            if (ln & 0xc0) == 0xc0:
+                return p + 2
+            p += 1 + ln
+        return len(data)
+
+    for _ in range(qd):
+        pos = skip_name(pos) + 4
+    out = []
+    for _ in range(an):
+        pos = skip_name(pos)
+        if pos + 10 > len(data):
+            break
+        rtype, _, _, rdlen = struct.unpack('!HHIH', data[pos:pos + 10])
+        pos += 10
+        if rtype == 28 and rdlen == 16 and pos + 16 <= len(data):
+            ip = ia.IPv6Address(data[pos:pos + 16])
+            if good_ip(ip):
+                out.append(str(ip))
+        pos += rdlen
+    return out
+
+
+socket.setdefaulttimeout(4)
+
+
+def resolve_one(d):
+    v4, v6 = set(), set()
+    try:
+        for _, _, _, _, sa in socket.getaddrinfo(d, None, socket.AF_UNSPEC, socket.SOCK_STREAM):
+            try:
+                ip = ia.ip_address(sa[0].split('%', 1)[0])
+            except ValueError:
+                continue
+            if not good_ip(ip):
+                continue
+            if ip.version == 4:
+                v4.add(str(ip))
+            else:
+                v6.add(str(ip))
+    except OSError:
+        pass
+    if not v6:
+        v6.update(dns_aaaa(d))
+    return d, v4, v6
+
+
+rows4, rows6 = set(), set()
+seen4, seen6 = set(), set()
+with ThreadPoolExecutor(32) as ex:
+    for d, v4, v6 in ex.map(resolve_one, sorted(doms)):
+        base = B.base_of(d)
+        if not B.NAME.match(base):
+            continue
+        for ip in v4:
+            rows4.add((base, ip))
+            seen4.add(ip)
+        for ip in v6:
+            rows6.add((base, ip))
+            seen6.add(ip)
+
+if mode == 'prev':
+    site_map = {}
+    cmt = os.path.join(prev, 'lists', 'whitelist_with_comments.txt')
+    if os.path.isfile(cmt):
+        for ln in open(cmt, encoding='utf-8'):
+            if '#' not in ln:
+                continue
+            left, right = ln.split('#', 1)
+            net_s = left.strip()
+            site = right.split('|', 1)[0].strip()
+            if net_s and B.NAME.match(site):
+                site_map[net_s] = site
+    for ver, rows, seen in ((4, rows4, seen4), (6, rows6, seen6)):
+        lp = os.path.join(prev, 'lists', 'whitelist-v%d.txt' % ver)
+        if not os.path.isfile(lp):
+            continue
+        for ln in open(lp, encoding='utf-8'):
+            s = ln.strip()
+            if not s or s.startswith('#'):
+                continue
+            try:
+                n = ia.ip_network(s, strict=False)
+            except ValueError:
+                continue
+            if n.prefixlen == n.max_prefixlen:
+                ip = str(n.network_address)
+                if ip not in seen:
+                    rows.add((site_map.get(str(n), 'whitelist.prev'), ip))
+
+with open(os.path.join(work, 'site-ip4.txt'), 'a', encoding='utf-8') as fh:
+    for base, ip in sorted(rows4):
+        fh.write('whitelist %s %s\n' % (base, ip))
+with open(os.path.join(work, 'site-ip6.txt'), 'a', encoding='utf-8') as fh:
+    for base, ip in sorted(rows6):
+        fh.write('whitelist %s %s\n' % (base, ip))
+print('whitelist: %d доменов, %d записей IPv4, %d записей IPv6 (режим %s)' % (
+    len(doms), len(rows4), len(rows6), mode), file=sys.stderr)
+PY
 
 echo "Что не закрываем никогда: GitHub и Telegram" >&2
 mkdir -p "$out/cache"

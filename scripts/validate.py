@@ -26,7 +26,7 @@ def bad(msg):
 
 def consts():
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build.py'), encoding='utf-8').read()
-    want = {'LISTS', 'TAGS', 'FILE', 'PUB', 'HAPP_LAN', 'LAN4', 'LAN6'}
+    want = {'LISTS', 'TAGS', 'FILE', 'PUB', 'HAPP_LAN', 'HAPP_DNS', 'HAPP_DNS_SFX', 'LAN4', 'LAN6'}
     got = {}
     for node in ast.parse(src).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
@@ -246,37 +246,41 @@ def main():
                               not all(net(s.strip(), rel) for s in t[13:].split(','))):
             bad('%s: не строка AllowedIPs' % rel)
         for action in ('direct', 'block'):
-            rel = 'happ/%s-%s.json' % (name, action)
-            t = read(out, rel)
-            if t is None:
-                continue
-            try:
-                j = json.loads(t)
-            except ValueError as e:
-                bad('%s: %s' % (rel, e))
-                continue
-            keys = {'Name', 'GlobalProxy', 'Geoipurl', 'Geositeurl', 'LastUpdated', 'DnsHosts', 'DirectSites',
-                    'DirectIp', 'ProxySites', 'ProxyIp', 'BlockSites', 'BlockIp', 'DomainStrategy', 'FakeDNS'}
-            sites = ['geosite:' + f for f in c]
-            gips = ['geoip:' + f for f in c]
-            d = action == 'direct'
-            if set(j) != keys:
-                bad('%s: поля %s' % (rel, sorted(set(j) ^ keys)))
-            elif not (j['Geoipurl'] == C['PUB'] + 'xray/aegis-ip.dat' and j['Geositeurl'] == C['PUB'] + 'xray/aegis-site.dat'
-                      and j['GlobalProxy'] == 'true' and j['FakeDNS'] == 'false' and j['DnsHosts'] == {}
-                      and j['DomainStrategy'] in ('AsIs', 'IPIfNonMatch', 'IPOnDemand')
-                      and re.fullmatch(r'[0-9]{9,11}', j['LastUpdated'])
-                      and j['DirectSites'] == (sites if d else []) and j['BlockSites'] == ([] if d else sites)
-                      and j['DirectIp'] == (gips if d else []) + C['HAPP_LAN'] and j['BlockIp'] == ([] if d else gips)
-                      and j['ProxySites'] == [] and j['ProxyIp'] == []
-                      and re.fullmatch(r'[ -~]{1,80}', j['Name'])):
-                bad('%s: значения полей' % rel)
-            elif len(t) > 1500:
-                bad('%s: %d байт — ссылка happ:// не влезет в QR' % (rel, len(t)))
-            elif re.search(r'[+/]', base64.b64encode(t.encode()).decode()):
-                # Как Happ читает «+» и «/» внутри happ://routing/onadd/{base64}, не проверено;
-                # в ASCII-тексте без «>», «?», «~» их не бывает — держим так.
-                bad('%s: в base64 есть «+» или «/» — ссылка happ:// может не открыться' % rel)
+            for dns, sfx in C['HAPP_DNS_SFX'].items():
+                rel = 'happ/%s-%s%s.json' % (name, action, sfx)
+                t = read(out, rel)
+                if t is None:
+                    continue
+                try:
+                    j = json.loads(t)
+                except ValueError as e:
+                    bad('%s: %s' % (rel, e))
+                    continue
+                dns_fields = C['HAPP_DNS'][dns]
+                base_keys = {'Name', 'GlobalProxy', 'Geoipurl', 'Geositeurl', 'LastUpdated', 'DnsHosts', 'DirectSites',
+                             'DirectIp', 'ProxySites', 'ProxyIp', 'BlockSites', 'BlockIp', 'DomainStrategy', 'FakeDNS'}
+                keys = base_keys | set(dns_fields)
+                sites = ['geosite:' + f for f in c]
+                gips = ['geoip:' + f for f in c]
+                d = action == 'direct'
+                if set(j) != keys:
+                    bad('%s: поля %s' % (rel, sorted(set(j) ^ keys)))
+                elif not (j['Geoipurl'] == C['PUB'] + 'xray/aegis-ip.dat' and j['Geositeurl'] == C['PUB'] + 'xray/aegis-site.dat'
+                          and j['GlobalProxy'] == 'true' and j['FakeDNS'] == 'false' and j['DnsHosts'] == {}
+                          and j['DomainStrategy'] in ('AsIs', 'IPIfNonMatch', 'IPOnDemand')
+                          and re.fullmatch(r'[0-9]{9,11}', j['LastUpdated'])
+                          and j['DirectSites'] == (sites if d else []) and j['BlockSites'] == ([] if d else sites)
+                          and j['DirectIp'] == (gips if d else []) + C['HAPP_LAN'] and j['BlockIp'] == ([] if d else gips)
+                          and j['ProxySites'] == [] and j['ProxyIp'] == []
+                          and re.fullmatch(r'[ -~]{1,80}', j['Name'])
+                          and all(j[k] == v for k, v in dns_fields.items())):
+                    bad('%s: значения полей' % rel)
+                elif len(t) > 1500:
+                    bad('%s: %d байт — ссылка happ:// не влезет в QR' % (rel, len(t)))
+                elif re.search(r'[+/]', base64.b64encode(t.encode()).decode()):
+                    # Как Happ читает «+» и «/» внутри happ://routing/onadd/{base64}, не проверено;
+                    # в ASCII-тексте без «>», «?», «~» их не бывает — держим так.
+                    bad('%s: в base64 есть «+» или «/» — ссылка happ:// может не открыться' % rel)
     return finish()
 
 

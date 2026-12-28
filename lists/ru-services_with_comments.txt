@@ -1253,6 +1253,7 @@
 136.234.10.56/32 # megafon.ru | AS49505 Selectel | адрес
 136.234.15.89/32 # t2.ru | AS49505 Selectel | адрес
 136.234.69.53/32 # t2.ru | AS50340 Selectel | адрес
+136.234.86.72/32 # t2.ru | AS50340 Selectel | адрес
 136.243.132.2/32 # rzd.ru | AS24940 Hetzner | адрес
 138.16.206.229/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
 138.16.207.99/32 # genotek.ru | AS47764 VK Cloud (VK) | адрес
