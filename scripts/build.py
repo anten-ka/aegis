@@ -9,8 +9,11 @@ python3 -I, только стандартная библиотека — тот 
   нет в таблице, не объявлена — не закрываем, в отчёт.
 
 usage: python3 -I build.py <in_dir> <classes.tsv> <prev_dir> <out_dir>
+       python3 -I build.py --reexport <repo_dir>
   in_dir: site-ip4.txt site-ip6.txt site-domains.txt (строки «группа сайт адрес»),
           never4.txt never6.txt (сети, которые не закрываем никогда), never-note (если есть)
+  --reexport <repo_dir>: пересобрать выгрузки для ядер, v2rayA и presets/ из уже собранных
+          lists/*_with_comments.txt и mihomo/*-domain.txt без запросов к RIPE.
   AEGIS_NEW_MAX — сколько новых блоков разрешить за эту сборку (ручной запуск, README).
 Код выхода: 0 — списки собраны и прошли проверки, 1 — не публиковать.
 """
@@ -365,6 +368,357 @@ HAPP_DNS = {
     'off': {},
 }
 HAPP_DNS_SFX = {'cf': '', 'gg': '-gg', 'off': '-nodns'}
+# Объединённые наборы для sing-box (.srs) и mihomo (одна пара файлов вместо 6–8).
+BUNDLES = {
+    'runet': ('yandex', 'russia', 'vk', 'whitelist'),
+    'ru-core': ('yandex', 'russia', 'vk'),
+}
+# v2rayA RoutingA: жёсткий предел v2rayA — 1 MiB, держим запас вдвое (512 KiB).
+V2RAYA_MAX_BYTES = 524288
+V2RAYA_CHUNK = 16
+ROUTING_LAN4 = ('10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16')
+ROUTING_LAN6 = ('fc00::/7', 'fe80::/10', '::1/128')
+RU_DNS = ('77.88.8.8', '77.88.8.1')
+# Постоянные пресеты (presets/): (slug, groups, action, title_ru, title_en).
+PRESET_CATALOG = (
+    ('runet', ('yandex', 'russia', 'vk', 'whitelist'), 'direct',
+     'Весь рунет и банки (напрямую)', 'All Runet & banks (direct)'),
+    ('ru-core', ('yandex', 'russia', 'vk'), 'direct',
+     'Яндекс + сервисы рунета + ВК (напрямую)', 'Yandex + RU services + VK (direct)'),
+    ('whitelist', ('whitelist',), 'direct',
+     'RoscomVPN: рунет и банки (напрямую)', 'RoscomVPN whitelist & banks (direct)'),
+    ('yandex', ('yandex',), 'direct',
+     'Яндекс (напрямую)', 'Yandex (direct)'),
+    ('block-vk', ('vk',), 'block',
+     'Блокировать ВК и Mail.ru', 'Block VK & Mail.ru'),
+    ('block-ru', ('yandex', 'russia', 'vk', 'whitelist'), 'block',
+     'Блокировать весь рунет (на сервере)', 'Block all Runet (server)'),
+)
+
+
+def dedup_domains(names):
+    """Убрать дочерние домены при наличии родителя и отсортировать."""
+    s = set(names)
+    keep = []
+    for d in s:
+        parts = d.split('.')
+        if not any('.'.join(parts[i:]) in s for i in range(1, len(parts) - 1)):
+            keep.append(d)
+    return sorted(keep)
+
+
+def merge_nets(groups, nets_map):
+    """Объединить и схлопнуть IPv4 и IPv6 сети по нескольким группам."""
+    v4 = sorted(ia.collapse_addresses(n for g in groups for n in nets_map[g] if n.version == 4))
+    v6 = sorted(ia.collapse_addresses(n for g in groups for n in nets_map[g] if n.version == 6))
+    return v4 + v6
+
+
+def v2raya_routinga(label, action, dom_list, net_list):
+    """Самодостаточный файл RoutingA для v2rayA (Settings -> RoutingA -> URL, автообновление 24ч).
+    Все CIDR в кавычках: без кавычек двоеточия IPv6 ломают разбор RoutingA."""
+    lines = [
+        '# Aegis RoutingA: %s (%s) — https://github.com/anten-ka/aegis' % (label, action),
+        'default: proxy',
+        'ip(%s) -> direct' % ', '.join('"%s"' % x for x in ROUTING_LAN4),
+        'ip(%s) -> direct' % ', '.join('"%s"' % x for x in ROUTING_LAN6),
+    ]
+    if action == 'direct':
+        lines.append('ip(%s) -> direct' % ', '.join('"%s/32"' % x for x in RU_DNS))
+    for i in range(0, len(dom_list), V2RAYA_CHUNK):
+        lines.append('domain(%s) -> %s' % (
+            ', '.join('domain: %s' % d for d in dom_list[i:i + V2RAYA_CHUNK]), action))
+    for i in range(0, len(net_list), V2RAYA_CHUNK):
+        lines.append('ip(%s) -> %s' % (
+            ', '.join('"%s"' % n for n in net_list[i:i + V2RAYA_CHUNK]), action))
+    return '\n'.join(lines) + '\n'
+
+
+def v2raya_ext_routinga(label, action, groups):
+    """Компактный файл RoutingA для v2rayA со ссылками ext: на aegis-site.dat / aegis-ip.dat."""
+    tags = [FILE[g] for g in groups]
+    lines = [
+        '# Aegis RoutingA (ext): %s (%s) — https://github.com/anten-ka/aegis' % (label, action),
+        'default: proxy',
+        'ip(%s) -> direct' % ', '.join('"%s"' % x for x in ROUTING_LAN4),
+        'ip(%s) -> direct' % ', '.join('"%s"' % x for x in ROUTING_LAN6),
+    ]
+    if action == 'direct':
+        lines.append('ip(%s) -> direct' % ', '.join('"%s/32"' % x for x in RU_DNS))
+    lines.append('domain(%s) -> %s' % (
+        ', '.join('ext:"aegis-site.dat:%s"' % t for t in tags), action))
+    lines.append('ip(%s) -> %s' % (
+        ', '.join('ext:"aegis-ip.dat:%s"' % t for t in tags), action))
+    return '\n'.join(lines) + '\n'
+
+
+def xkeen_config_json():
+    """/opt/etc/xkeen/xkeen.json — автообновление aegis-ip.dat и aegis-site.dat средствами XKeen 2.3+."""
+    return {
+        'retries_download': 3,
+        'retry_delay_download': 5,
+        'xray': {
+            'geofile_update': True,
+            'geodata': [
+                {'file': 'aegis-ip.dat', 'url': PUB + 'xray/aegis-ip.dat'},
+                {'file': 'aegis-site.dat', 'url': PUB + 'xray/aegis-site.dat'},
+            ],
+        },
+    }
+
+
+def xkeen_inbounds_json(mode):
+    """03_inbounds.json для XKeen 2.3+ и Xray v26 (protocol: tunnel, allowedNetwork, DSCP 61 force-proxy-*)."""
+    if mode == 'hybrid':
+        inbounds = [
+            {
+                'tag': 'redirect',
+                'port': 1181,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp', 'followRedirect': True},
+                'sniffing': {'enabled': True, 'destOverride': ['http', 'tls'], 'routeOnly': True},
+            },
+            {
+                'tag': 'tproxy',
+                'port': 1181,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'udp', 'followRedirect': True},
+                'streamSettings': {'sockopt': {'tproxy': 'tproxy'}},
+                'sniffing': {'enabled': True, 'destOverride': ['quic'], 'routeOnly': True},
+            },
+            {
+                'tag': 'force-proxy-redirect',
+                'port': 1191,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp', 'followRedirect': True},
+            },
+            {
+                'tag': 'force-proxy-tproxy',
+                'port': 1191,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'udp', 'followRedirect': True},
+                'streamSettings': {'sockopt': {'tproxy': 'tproxy'}},
+            },
+        ]
+    elif mode == 'tproxy':
+        inbounds = [
+            {
+                'tag': 'tproxy',
+                'port': 1181,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp,udp', 'followRedirect': True},
+                'streamSettings': {'sockopt': {'tproxy': 'tproxy'}},
+                'sniffing': {'enabled': True, 'destOverride': ['http', 'tls', 'quic'], 'routeOnly': True},
+            },
+            {
+                'tag': 'force-proxy-tproxy',
+                'port': 1191,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp,udp', 'followRedirect': True},
+                'streamSettings': {'sockopt': {'tproxy': 'tproxy'}},
+            },
+        ]
+    elif mode == 'redirect':
+        inbounds = [
+            {
+                'tag': 'redirect',
+                'port': 1181,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp', 'followRedirect': True},
+                'sniffing': {'enabled': True, 'destOverride': ['http', 'tls'], 'routeOnly': True},
+            },
+            {
+                'tag': 'force-proxy-redirect',
+                'port': 1191,
+                'protocol': 'tunnel',
+                'settings': {'allowedNetwork': 'tcp', 'followRedirect': True},
+            },
+        ]
+    else:
+        raise ValueError('неизвестный режим XKeen inbounds: %r' % (mode,))
+    return {'inbounds': inbounds}
+
+
+def xkeen_routing_json(groups, action):
+    """05_routing.json для XKeen 2.3+ (hybrid inbound tags, vless-reality, ext:aegis-*.dat)."""
+    tags = [FILE[g] for g in groups]
+    out_tag = 'direct' if action == 'direct' else 'block'
+    rules = [
+        {
+            'type': 'field',
+            'inboundTag': ['force-proxy-redirect', 'force-proxy-tproxy'],
+            'outboundTag': 'vless-reality',
+        },
+        {
+            'type': 'field',
+            'ip': list(ROUTING_LAN4) + list(ROUTING_LAN6),
+            'outboundTag': 'direct',
+        },
+    ]
+    if action == 'direct':
+        rules.append({
+            'type': 'field',
+            'ip': list(RU_DNS),
+            'outboundTag': 'direct',
+        })
+    rules.append({
+        'type': 'field',
+        'domain': ['ext:aegis-site.dat:%s' % t for t in tags],
+        'outboundTag': out_tag,
+    })
+    rules.append({
+        'type': 'field',
+        'ip': ['ext:aegis-ip.dat:%s' % t for t in tags],
+        'outboundTag': out_tag,
+    })
+    rules.append({
+        'type': 'field',
+        'inboundTag': ['redirect', 'tproxy'],
+        'outboundTag': 'vless-reality',
+    })
+    return {
+        'routing': {
+            'domainStrategy': 'IPIfNonMatch',
+            'rules': rules,
+        },
+    }
+
+
+def xkeen_dns_json(groups, provider):
+    """02_dns.json для XKeen: раздельное разрешение доменов рунета через 77.88.8.8 и остального через CF/Google."""
+    tags = [FILE[g] for g in groups]
+    upstream = ['1.1.1.1', '1.0.0.1'] if provider == 'cf' else ['8.8.8.8', '8.8.4.4']
+    return {
+        'dns': {
+            'queryStrategy': 'UseIP',
+            'servers': [
+                {
+                    'address': RU_DNS[0],
+                    'domains': ['ext:aegis-site.dat:%s' % t for t in tags],
+                    'skipFallback': True,
+                },
+                *upstream,
+            ],
+        },
+    }
+
+
+def mihomo_rules_yaml(slug, target, action):
+    """Фрагмент rule-providers (interval: 86400) и rules для mihomo / Nikki / OpenClash."""
+    act_str = 'DIRECT' if action == 'direct' else 'REJECT'
+    lines = [
+        '# Aegis mihomo rules: %s (%s) — https://github.com/anten-ka/aegis' % (slug, action),
+        'rule-providers:',
+        '  aegis-%s-domain:' % target,
+        '    type: http',
+        '    behavior: domain',
+        '    format: text',
+        '    url: %smihomo/%s-domain.txt' % (PUB, target),
+        '    path: ./rule-set/aegis-%s-domain.txt' % target,
+        '    interval: 86400',
+        '  aegis-%s-ip:' % target,
+        '    type: http',
+        '    behavior: ipcidr',
+        '    format: text',
+        '    url: %smihomo/%s-ip.txt' % (PUB, target),
+        '    path: ./rule-set/aegis-%s-ip.txt' % target,
+        '    interval: 86400',
+        '',
+        'rules:',
+        '  - RULE-SET,aegis-%s-domain,%s' % (target, act_str),
+        '  - RULE-SET,aegis-%s-ip,%s,no-resolve' % (target, act_str),
+    ]
+    return '\n'.join(lines) + '\n'
+
+
+def singbox_rules_json(target, action):
+    """Фрагмент route (rule_set + rules) для sing-box 1.14 (actions, без устаревших block/dns outbound)."""
+    rule = {'rule_set': ['aegis-%s-domain' % target, 'aegis-%s-ip' % target]}
+    if action == 'direct':
+        rule['action'] = 'route'
+        rule['outbound'] = 'direct'
+    else:
+        rule['action'] = 'reject'
+    return {
+        'route': {
+            'rule_set': [
+                {
+                    'tag': 'aegis-%s-domain' % target,
+                    'type': 'remote',
+                    'format': 'binary',
+                    'url': PUB + 'sing-box/geosite-aegis-%s.srs' % target,
+                    'update_interval': '24h',
+                },
+                {
+                    'tag': 'aegis-%s-ip' % target,
+                    'type': 'remote',
+                    'format': 'binary',
+                    'url': PUB + 'sing-box/geoip-aegis-%s.srs' % target,
+                    'update_interval': '24h',
+                },
+            ],
+            'rules': [
+                {'action': 'sniff'},
+                {'protocol': 'dns', 'action': 'hijack-dns'},
+                {'ip_is_private': True, 'action': 'route', 'outbound': 'direct'},
+                rule,
+            ],
+        },
+    }
+
+
+def xray_routing_json(groups, action, server=False):
+    """Фрагмент routing для Xray (клиентский direct или серверный blocked)."""
+    tags = [FILE[g] for g in groups]
+    if server:
+        rules = [
+            {
+                'type': 'field',
+                'domain': ['ext:aegis-site.dat:%s' % t for t in tags],
+                'outboundTag': 'blocked',
+            },
+            {
+                'type': 'field',
+                'ip': ['ext:aegis-ip.dat:%s' % t for t in tags],
+                'outboundTag': 'blocked',
+            },
+        ]
+    else:
+        out_tag = 'direct' if action == 'direct' else 'block'
+        rules = [
+            {
+                'type': 'field',
+                'ip': list(ROUTING_LAN4) + list(ROUTING_LAN6),
+                'outboundTag': 'direct',
+            },
+        ]
+        if action == 'direct':
+            rules.append({
+                'type': 'field',
+                'ip': list(RU_DNS),
+                'outboundTag': 'direct',
+            })
+        rules.append({
+            'type': 'field',
+            'domain': ['ext:aegis-site.dat:%s' % t for t in tags],
+            'outboundTag': out_tag,
+        })
+        rules.append({
+            'type': 'field',
+            'ip': ['ext:aegis-ip.dat:%s' % t for t in tags],
+            'outboundTag': out_tag,
+        })
+        rules.append({
+            'type': 'field',
+            'network': 'tcp,udp',
+            'outboundTag': 'proxy',
+        })
+    return {
+        'routing': {
+            'domainStrategy': 'IPIfNonMatch',
+            'rules': rules,
+        },
+    }
 
 
 def allowed_ips(nets):
@@ -481,11 +835,15 @@ def export_cores(out, entries, doms, prev, gen):
 
     nets = {g: sorted(ia.collapse_addresses(n for n in entries[g] if n.version == 4)) +
             sorted(ia.collapse_addresses(n for n in entries[g] if n.version == 6)) for g in LISTS}
-    shas = {}
-    for f, data, cnt in (('aegis-ip.dat', xray_geoip(nets), sum(map(len, nets.values()))),
-                         ('aegis-site.dat', xray_geosite(doms), sum(map(len, doms.values())))):
+    dat_items = (
+        ('aegis-ip.dat', xray_geoip(nets), sum(map(len, nets.values()))),
+        ('aegis-site.dat', xray_geosite(doms), sum(map(len, doms.values()))),
+    )
+    shas = {f: hashlib.sha256(data).hexdigest() for f, data, _ in dat_items}
+    # Вычисляем stamp до записи новых .sha256, чтобы --reexport на месте видел прежние хеши.
+    stamp = geo_stamp(prev, shas, gen)
+    for f, data, cnt in dat_items:
         put('xray/' + f, data, cnt, 'Xray')
-        shas[f] = hashlib.sha256(data).hexdigest()
         # 64 знака без перевода строки: так ждёт INCY (и скрипт обновления на сервере).
         put('xray/%s.sha256' % f, shas[f], 1, 'Xray', listed=False)
     for g in LISTS:
@@ -506,21 +864,154 @@ def export_cores(out, entries, doms, prev, gen):
             ''.join('DOMAIN-SUFFIX,%s\n' % d for d in doms[g]) +
             ''.join('IP-CIDR,%s,no-resolve\n' % n for n in nets[g]),
             len(doms[g]) + len(nets[g]), 'Shadowrocket')
+    # Объединённые наборы для sing-box и mihomo: runet (все 4 списка) и ru-core (yandex + ru-services + vk).
+    for slug, groups in BUNDLES.items():
+        b_doms = dedup_domains(d for g in groups for d in doms[g])
+        b_nets = merge_nets(groups, nets)
+        put('mihomo/%s-domain.txt' % slug, ''.join('+.%s\n' % d for d in b_doms), len(b_doms), 'mihomo')
+        put('mihomo/%s-ip.txt' % slug, ''.join('%s\n' % n for n in b_nets), len(b_nets), 'mihomo')
+        put('sing-box/geosite-aegis-%s.json' % slug,
+            json.dumps({'version': 2, 'rules': [{'domain_suffix': b_doms}]}, indent=1) + '\n',
+            len(b_doms), 'sing-box')
+        put('sing-box/geoip-aegis-%s.json' % slug,
+            json.dumps({'version': 2, 'rules': [{'ip_cidr': [str(n) for n in b_nets]}]}, indent=1) + '\n',
+            len(b_nets), 'sing-box')
     # WireGuard: одна строка AllowedIPs на туннель — каждый набор списков отдельным файлом.
     # Happ и INCY: один активный профиль — тоже на каждый набор, «напрямую» и «блокировать».
-    stamp = geo_stamp(prev, shas, gen)
+    # v2rayA: самодостаточный RoutingA на каждый набор и действие (прямая ссылка с автообновлением 24ч).
+    wg_cache = {}
+    happ_cache = {}
+    v2raya_cache = {}
     for c in combos():
         name = combo_name(c)
         own = [n for g in c for n in entries[g] if entries[g][n].endswith('целиком')]
         for kind, src in (('compact', own), ('full', [n for g in c for n in nets[g]])):
             a = allowed_ips(src)
-            put('wireguard/%s-allowedips-%s.txt' % (name, kind), 'AllowedIPs = %s\n' % ', '.join(map(str, a)),
-                len(a), 'WireGuard / AmneziaWG')
+            txt = 'AllowedIPs = %s\n' % ', '.join(map(str, a))
+            wg_cache[(name, kind)] = (txt, len(a))
+            put('wireguard/%s-allowedips-%s.txt' % (name, kind), txt, len(a), 'WireGuard / AmneziaWG')
+        c_doms = dedup_domains(d for g in c for d in doms[g])
+        c_nets = merge_nets(c, nets)
         for action in ('direct', 'block'):
             for dns, sfx in HAPP_DNS_SFX.items():
-                put('happ/%s-%s%s.json' % (name, action, sfx),
-                    json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n',
-                    len(c), 'Happ / INCY')
+                h_txt = json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n'
+                happ_cache[(name, action, dns)] = h_txt
+                put('happ/%s-%s%s.json' % (name, action, sfx), h_txt, len(c), 'Happ / INCY')
+            v_txt = v2raya_routinga(name, action, c_doms, c_nets)
+            v2raya_cache[(name, action)] = (v_txt, len(c_doms) + len(c_nets))
+            put('v2raya/%s-%s.txt' % (name, action), v_txt, len(c_doms) + len(c_nets), 'v2rayA')
+    # Постоянные человекочитаемые пресеты (presets/).
+    put('presets/xkeen/xkeen.json', json.dumps(xkeen_config_json(), ensure_ascii=False, indent=2) + '\n', 2, 'XKeen')
+    for mode in ('hybrid', 'tproxy', 'redirect'):
+        doc = xkeen_inbounds_json(mode)
+        put('presets/xkeen/03_inbounds-%s.json' % mode,
+            json.dumps(doc, ensure_ascii=False, indent=2) + '\n', len(doc['inbounds']), 'XKeen')
+    runet_groups = BUNDLES['runet']
+    for prov in ('cf', 'gg'):
+        doc = xkeen_dns_json(runet_groups, prov)
+        put('presets/xkeen/runet-02_dns-%s.json' % prov,
+            json.dumps(doc, ensure_ascii=False, indent=2) + '\n', len(doc['dns']['servers']), 'XKeen')
+    put('presets/v2raya/runet-ext-direct.txt',
+        v2raya_ext_routinga('runet', 'direct', runet_groups), len(runet_groups), 'v2rayA')
+
+    preset_entries = []
+    for slug, groups, action, title_ru, title_en in PRESET_CATALOG:
+        cname = combo_name(groups)
+        pfiles = {}
+        # XKeen 05_routing (все кроме серверного block-ru)
+        if slug != 'block-ru':
+            r_rel = 'presets/xkeen/%s-05_routing.json' % slug
+            r_doc = xkeen_routing_json(groups, action)
+            put(r_rel, json.dumps(r_doc, ensure_ascii=False, indent=2) + '\n', len(r_doc['routing']['rules']), 'XKeen')
+            pfiles['xkeen_routing'] = r_rel
+        # v2rayA self-contained RoutingA
+        v_rel = 'presets/v2raya/%s.txt' % (slug if action == 'block' else slug + '-direct')
+        v_txt, v_cnt = v2raya_cache[(cname, action)]
+        put(v_rel, v_txt, v_cnt, 'v2rayA')
+        pfiles['v2raya'] = v_rel
+        if slug == 'runet':
+            pfiles['v2raya_ext'] = 'presets/v2raya/runet-ext-direct.txt'
+        # Happ / INCY (все кроме block-ru; для runet также вариант Google DNS)
+        if slug != 'block-ru':
+            h_rel = 'presets/happ/%s.json' % (slug if action == 'block' else slug + '-direct')
+            put(h_rel, happ_cache[(cname, action, 'cf')], len(groups), 'Happ / INCY')
+            pfiles['happ'] = h_rel
+            if slug == 'runet':
+                hg_rel = 'presets/happ/runet-direct-gg.json'
+                put(hg_rel, happ_cache[(cname, action, 'gg')], len(groups), 'Happ / INCY')
+                pfiles['happ_gg'] = hg_rel
+        # mihomo и sing-box фрагменты (runet, ru-core, whitelist, block-vk)
+        if slug in ('runet', 'ru-core', 'whitelist', 'block-vk'):
+            target = 'vk' if slug == 'block-vk' else slug
+            m_rel = 'presets/mihomo/%s-rules.yaml' % slug
+            put(m_rel, mihomo_rules_yaml(slug, target, action), 2, 'mihomo')
+            pfiles['mihomo'] = m_rel
+            sb_rel = 'presets/sing-box/%s-rules.json' % slug
+            sb_doc = singbox_rules_json(target, action)
+            put(sb_rel, json.dumps(sb_doc, ensure_ascii=False, indent=2) + '\n',
+                len(sb_doc['route']['rule_set']), 'sing-box')
+            pfiles['sing_box'] = sb_rel
+        # Xray routing фрагменты (клиентские runet/whitelist и серверные block-vk/block-ru)
+        if slug in ('runet', 'whitelist'):
+            x_rel = 'presets/xray/%s-routing.json' % slug
+            x_doc = xray_routing_json(groups, action, server=False)
+            put(x_rel, json.dumps(x_doc, ensure_ascii=False, indent=2) + '\n', len(x_doc['routing']['rules']), 'Xray')
+            pfiles['xray'] = x_rel
+        elif slug in ('block-vk', 'block-ru'):
+            x_rel = 'presets/xray/server-%s.json' % slug
+            x_doc = xray_routing_json(groups, action, server=True)
+            put(x_rel, json.dumps(x_doc, ensure_ascii=False, indent=2) + '\n', len(x_doc['routing']['rules']), 'Xray')
+            pfiles['xray'] = x_rel
+        # WireGuard / AmneziaWG (runet compact + full, ru-core compact, whitelist compact)
+        if slug in ('runet', 'ru-core', 'whitelist'):
+            w_rel = 'presets/wireguard/%s-allowedips.txt' % slug
+            w_txt, w_cnt = wg_cache[(cname, 'compact')]
+            put(w_rel, w_txt, w_cnt, 'WireGuard / AmneziaWG')
+            pfiles['wireguard'] = w_rel
+            if slug == 'runet':
+                wf_rel = 'presets/wireguard/runet-allowedips-full.txt'
+                wf_txt, wf_cnt = wg_cache[(cname, 'full')]
+                put(wf_rel, wf_txt, wf_cnt, 'WireGuard / AmneziaWG')
+                pfiles['wireguard_full'] = wf_rel
+        preset_entries.append({
+            'slug': slug,
+            'title': title_ru,
+            'title_en': title_en,
+            'lists': [FILE[g] for g in groups],
+            'action': action,
+            'files': pfiles,
+        })
+
+    index_doc = {
+        'format': 1,
+        'generated': gen,
+        'base': PUB,
+        'shared': {
+            'xray_ip_dat': 'xray/aegis-ip.dat',
+            'xray_site_dat': 'xray/aegis-site.dat',
+            'xray_ip_sha256': 'xray/aegis-ip.dat.sha256',
+            'xray_site_sha256': 'xray/aegis-site.dat.sha256',
+            'xkeen_json': 'presets/xkeen/xkeen.json',
+            'xkeen_inbounds_hybrid': 'presets/xkeen/03_inbounds-hybrid.json',
+            'xkeen_inbounds_tproxy': 'presets/xkeen/03_inbounds-tproxy.json',
+            'xkeen_inbounds_redirect': 'presets/xkeen/03_inbounds-redirect.json',
+            'xkeen_dns_cf': 'presets/xkeen/runet-02_dns-cf.json',
+            'xkeen_dns_gg': 'presets/xkeen/runet-02_dns-gg.json',
+            'v2raya_runet_ext': 'presets/v2raya/runet-ext-direct.txt',
+            'singbox_runet_geosite': 'sing-box/geosite-aegis-runet.srs',
+            'singbox_runet_geoip': 'sing-box/geoip-aegis-runet.srs',
+            'singbox_ru_core_geosite': 'sing-box/geosite-aegis-ru-core.srs',
+            'singbox_ru_core_geoip': 'sing-box/geoip-aegis-ru-core.srs',
+            'mihomo_runet_domain': 'mihomo/runet-domain.txt',
+            'mihomo_runet_ip': 'mihomo/runet-ip.txt',
+            'mihomo_ru_core_domain': 'mihomo/ru-core-domain.txt',
+            'mihomo_ru_core_ip': 'mihomo/ru-core-ip.txt',
+            'aegis_update_sh': 'scripts/aegis-update.sh',
+        },
+        'presets': preset_entries,
+    }
+    put('presets/index.json', json.dumps(index_doc, ensure_ascii=False, indent=2) + '\n',
+        len(preset_entries), 'Presets')
     return files
 
 
@@ -767,6 +1258,9 @@ def main():
     wg = max((cnt, rel) for core, rel, cnt, _ in core_files if core.startswith('WireGuard'))
     if wg[0] > WG_MAX:
         fails.append('❌ %s: %d записей AllowedIPs — больше потолка %d' % (wg[1], wg[0], WG_MAX))
+    v2max = max((size, rel) for _, rel, _, size in core_files if rel.startswith('v2raya/'))
+    if v2max[0] >= V2RAYA_MAX_BYTES:
+        fails.append('❌ %s: %d байт — больше потолка %d байт для v2rayA' % (v2max[1], v2max[0], V2RAYA_MAX_BYTES))
 
     # Кеш: блок, которого нет на сайте дольше SEEN_DAYS, уходит. Ушедший на время остаётся:
     # иначе после временного провала данных сайта вернувшиеся блоки шли бы как новые
@@ -956,5 +1450,64 @@ def main():
     return 0 if ok else 1
 
 
+def reexport(repo):
+    """Пересобрать выгрузки для ядер, v2rayA и presets/ из уже собранных списков в repo."""
+    stats_path = os.path.join(repo, 'stats.json')
+    st = json.load(open(stats_path, encoding='utf-8'))
+    if st.get('format') != 1 or not isinstance(st.get('generated'), int) or not isinstance(st.get('lists'), dict):
+        sys.exit('reexport: некорректный stats.json')
+    gen = st['generated']
+    entries = {}
+    doms = {}
+    for g in LISTS:
+        f = FILE[g]
+        cpath = os.path.join(repo, 'lists', '%s_with_comments.txt' % f)
+        g_entries = {}
+        for ln in open(cpath, encoding='utf-8'):
+            ln = ln.strip()
+            if not ln or ln.startswith('#'):
+                continue
+            if '#' in ln:
+                left, right = ln.split('#', 1)
+                g_entries[ia.ip_network(left.strip())] = right.strip()
+            else:
+                g_entries[ia.ip_network(ln)] = ''
+        if not g_entries:
+            sys.exit('reexport: пустой файл %s' % cpath)
+        entries[g] = g_entries
+        dpath = os.path.join(repo, 'mihomo', '%s-domain.txt' % f)
+        g_doms = [ln.strip()[2:] for ln in open(dpath, encoding='utf-8') if ln.strip().startswith('+.')]
+        if not g_doms:
+            sys.exit('reexport: пустой файл %s' % dpath)
+        doms[g] = g_doms
+
+    core_files = export_cores(repo, entries, doms, repo, gen)
+    wg = max((cnt, rel) for core, rel, cnt, _ in core_files if core.startswith('WireGuard'))
+    if wg[0] > WG_MAX:
+        sys.exit('reexport: %s: %d записей AllowedIPs > %d' % (wg[1], wg[0], WG_MAX))
+    v2max = max((size, rel) for _, rel, _, size in core_files if rel.startswith('v2raya/'))
+    if v2max[0] >= V2RAYA_MAX_BYTES:
+        sys.exit('reexport: %s: %d байт >= %d' % (v2max[1], v2max[0], V2RAYA_MAX_BYTES))
+
+    files_map = {}
+    for core, rel, cnt, size in core_files:
+        files_map[rel] = {'core': core, 'count': cnt, 'size': size}
+    for g in LISTS:
+        for v in (4, 6):
+            p = 'lists/%s-v%d.txt' % (FILE[g], v)
+            fp = os.path.join(repo, p)
+            cnt = sum(1 for ln in open(fp, encoding='utf-8') if ln.strip() and not ln.startswith('#'))
+            files_map[p] = {'core': 'list', 'count': cnt, 'size': os.path.getsize(fp)}
+    st['files'] = files_map
+    with open(stats_path, 'w', encoding='utf-8') as fh:
+        json.dump(st, fh, ensure_ascii=False, indent=1)
+        fh.write('\n')
+    print('reexport: ok files=%d v2raya_max=%d (%s) generated=%d' % (
+        len(files_map), v2max[0], v2max[1], gen))
+    return 0
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--reexport':
+        sys.exit(reexport(sys.argv[2]))
     sys.exit(main())

@@ -1,0 +1,20 @@
+# Aegis mihomo rules: runet (direct) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-runet-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/runet-domain.txt
+    path: ./rule-set/aegis-runet-domain.txt
+    interval: 86400
+  aegis-runet-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/runet-ip.txt
+    path: ./rule-set/aegis-runet-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-runet-domain,DIRECT
+  - RULE-SET,aegis-runet-ip,DIRECT,no-resolve

@@ -23,7 +23,7 @@ set -euo pipefail
 
 repo="${1:?нужна рабочая копия}"
 # Те же каталоги, что outdirs в publish.sh: менять вместе.
-outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket)
+outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket v2raya presets)
 
 why='смотрите журнал шага'
 sha="${AEGIS_SHA:-}"

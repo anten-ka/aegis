@@ -1,0 +1,27 @@
+{
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "type": "field",
+        "domain": [
+          "ext:aegis-site.dat:yandex",
+          "ext:aegis-site.dat:ru-services",
+          "ext:aegis-site.dat:vk",
+          "ext:aegis-site.dat:whitelist"
+        ],
+        "outboundTag": "blocked"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "ext:aegis-ip.dat:yandex",
+          "ext:aegis-ip.dat:ru-services",
+          "ext:aegis-ip.dat:vk",
+          "ext:aegis-ip.dat:whitelist"
+        ],
+        "outboundTag": "blocked"
+      }
+    ]
+  }
+}

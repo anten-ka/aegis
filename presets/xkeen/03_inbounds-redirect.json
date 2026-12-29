@@ -1,0 +1,30 @@
+{
+  "inbounds": [
+    {
+      "tag": "redirect",
+      "port": 1181,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "force-proxy-redirect",
+      "port": 1191,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      }
+    }
+  ]
+}

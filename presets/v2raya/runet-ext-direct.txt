@@ -1,0 +1,7 @@
+# Aegis RoutingA (ext): runet (direct) — https://github.com/anten-ka/aegis
+default: proxy
+ip("10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16") -> direct
+ip("fc00::/7", "fe80::/10", "::1/128") -> direct
+ip("77.88.8.8/32", "77.88.8.1/32") -> direct
+domain(ext:"aegis-site.dat:yandex", ext:"aegis-site.dat:ru-services", ext:"aegis-site.dat:vk", ext:"aegis-site.dat:whitelist") -> direct
+ip(ext:"aegis-ip.dat:yandex", ext:"aegis-ip.dat:ru-services", ext:"aegis-ip.dat:vk", ext:"aegis-ip.dat:whitelist") -> direct

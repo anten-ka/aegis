@@ -1247,6 +1247,46 @@
    "count": 793,
    "size": 23822
   },
+  "mihomo/runet-domain.txt": {
+   "core": "mihomo",
+   "count": 710,
+   "size": 11023
+  },
+  "mihomo/runet-ip.txt": {
+   "core": "mihomo",
+   "count": 3973,
+   "size": 69418
+  },
+  "sing-box/geosite-aegis-runet.json": {
+   "core": "sing-box",
+   "count": 710,
+   "size": 14641
+  },
+  "sing-box/geoip-aegis-runet.json": {
+   "core": "sing-box",
+   "count": 3973,
+   "size": 97291
+  },
+  "mihomo/ru-core-domain.txt": {
+   "core": "mihomo",
+   "count": 458,
+   "size": 8565
+  },
+  "mihomo/ru-core-ip.txt": {
+   "core": "mihomo",
+   "count": 3803,
+   "size": 66364
+  },
+  "sing-box/geosite-aegis-ru-core.json": {
+   "core": "sing-box",
+   "count": 458,
+   "size": 10923
+  },
+  "sing-box/geoip-aegis-ru-core.json": {
+   "core": "sing-box",
+   "count": 3803,
+   "size": 93047
+  },
   "wireguard/yandex-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 381,
@@ -1272,6 +1312,11 @@
    "count": 1,
    "size": 534
   },
+  "v2raya/yandex-direct.txt": {
+   "core": "v2rayA",
+   "count": 845,
+   "size": 19011
+  },
   "happ/yandex-block.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -1286,6 +1331,11 @@
    "core": "Happ / INCY",
    "count": 1,
    "size": 532
+  },
+  "v2raya/yandex-block.txt": {
+   "core": "v2rayA",
+   "count": 845,
+   "size": 18911
   },
   "wireguard/ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1312,6 +1362,11 @@
    "count": 1,
    "size": 549
   },
+  "v2raya/ru-services-direct.txt": {
+   "core": "v2rayA",
+   "count": 2930,
+   "size": 64478
+  },
   "happ/ru-services-block.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -1326,6 +1381,11 @@
    "core": "Happ / INCY",
    "count": 1,
    "size": 547
+  },
+  "v2raya/ru-services-block.txt": {
+   "core": "v2rayA",
+   "count": 2930,
+   "size": 64248
   },
   "wireguard/vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1352,6 +1412,11 @@
    "count": 1,
    "size": 522
   },
+  "v2raya/vk-direct.txt": {
+   "core": "v2rayA",
+   "count": 556,
+   "size": 12152
+  },
   "happ/vk-block.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -1366,6 +1431,11 @@
    "core": "Happ / INCY",
    "count": 1,
    "size": 520
+  },
+  "v2raya/vk-block.txt": {
+   "core": "v2rayA",
+   "count": 556,
+   "size": 12071
   },
   "wireguard/whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1392,6 +1462,11 @@
    "count": 1,
    "size": 556
   },
+  "v2raya/whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 793,
+   "size": 17424
+  },
   "happ/whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -1406,6 +1481,11 @@
    "core": "Happ / INCY",
    "count": 1,
    "size": 554
+  },
+  "v2raya/whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 793,
+   "size": 17327
   },
   "wireguard/yandex_ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1432,6 +1512,11 @@
    "count": 2,
    "size": 590
   },
+  "v2raya/yandex_ru-services-direct.txt": {
+   "core": "v2rayA",
+   "count": 3745,
+   "size": 82459
+  },
   "happ/yandex_ru-services-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1446,6 +1531,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 588
+  },
+  "v2raya/yandex_ru-services-block.txt": {
+   "core": "v2rayA",
+   "count": 3745,
+   "size": 82178
   },
   "wireguard/yandex_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1472,6 +1562,11 @@
    "count": 2,
    "size": 563
   },
+  "v2raya/yandex_vk-direct.txt": {
+   "core": "v2rayA",
+   "count": 1384,
+   "size": 30480
+  },
   "happ/yandex_vk-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1486,6 +1581,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 561
+  },
+  "v2raya/yandex_vk-block.txt": {
+   "core": "v2rayA",
+   "count": 1384,
+   "size": 30347
   },
   "wireguard/ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1512,6 +1612,11 @@
    "count": 2,
    "size": 578
   },
+  "v2raya/ru-services_vk-direct.txt": {
+   "core": "v2rayA",
+   "count": 3461,
+   "size": 75808
+  },
   "happ/ru-services_vk-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1526,6 +1631,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 576
+  },
+  "v2raya/ru-services_vk-block.txt": {
+   "core": "v2rayA",
+   "count": 3461,
+   "size": 75544
   },
   "wireguard/yandex_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1552,6 +1662,11 @@
    "count": 2,
    "size": 597
   },
+  "v2raya/yandex_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 1557,
+   "size": 34267
+  },
   "happ/yandex_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1566,6 +1681,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 595
+  },
+  "v2raya/yandex_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 1557,
+   "size": 34123
   },
   "wireguard/ru-services_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1592,6 +1712,11 @@
    "count": 2,
    "size": 612
   },
+  "v2raya/ru-services_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 3493,
+   "size": 75744
+  },
   "happ/ru-services_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1606,6 +1731,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 610
+  },
+  "v2raya/ru-services_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 3493,
+   "size": 75478
   },
   "wireguard/vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1632,6 +1762,11 @@
    "count": 2,
    "size": 585
   },
+  "v2raya/vk_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 1240,
+   "size": 26916
+  },
   "happ/vk_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 2,
@@ -1646,6 +1781,11 @@
    "core": "Happ / INCY",
    "count": 2,
    "size": 583
+  },
+  "v2raya/vk_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 1240,
+   "size": 26792
   },
   "wireguard/yandex_ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1672,6 +1812,11 @@
    "count": 3,
    "size": 619
   },
+  "v2raya/yandex_ru-services_vk-direct.txt": {
+   "core": "v2rayA",
+   "count": 4261,
+   "size": 93439
+  },
   "happ/yandex_ru-services_vk-block.json": {
    "core": "Happ / INCY",
    "count": 3,
@@ -1686,6 +1831,11 @@
    "core": "Happ / INCY",
    "count": 3,
    "size": 617
+  },
+  "v2raya/yandex_ru-services_vk-block.txt": {
+   "core": "v2rayA",
+   "count": 4261,
+   "size": 93126
   },
   "wireguard/yandex_ru-services_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1712,6 +1862,11 @@
    "count": 3,
    "size": 653
   },
+  "v2raya/yandex_ru-services_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 4254,
+   "size": 92525
+  },
   "happ/yandex_ru-services_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 3,
@@ -1726,6 +1881,11 @@
    "core": "Happ / INCY",
    "count": 3,
    "size": 651
+  },
+  "v2raya/yandex_ru-services_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 4254,
+   "size": 92212
   },
   "wireguard/yandex_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1752,6 +1912,11 @@
    "count": 3,
    "size": 626
   },
+  "v2raya/yandex_vk_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 2000,
+   "size": 43700
+  },
   "happ/yandex_vk_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 3,
@@ -1766,6 +1931,11 @@
    "core": "Happ / INCY",
    "count": 3,
    "size": 624
+  },
+  "v2raya/yandex_vk_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 2000,
+   "size": 43528
   },
   "wireguard/ru-services_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1792,6 +1962,11 @@
    "count": 3,
    "size": 641
   },
+  "v2raya/ru-services_vk_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 3926,
+   "size": 84928
+  },
   "happ/ru-services_vk_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 3,
@@ -1806,6 +1981,11 @@
    "core": "Happ / INCY",
    "count": 3,
    "size": 639
+  },
+  "v2raya/ru-services_vk_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 3926,
+   "size": 84636
   },
   "wireguard/yandex_ru-services_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -1832,6 +2012,11 @@
    "count": 4,
    "size": 682
   },
+  "v2raya/yandex_ru-services_vk_whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 4683,
+   "size": 101650
+  },
   "happ/yandex_ru-services_vk_whitelist-block.json": {
    "core": "Happ / INCY",
    "count": 4,
@@ -1846,6 +2031,216 @@
    "core": "Happ / INCY",
    "count": 4,
    "size": 680
+  },
+  "v2raya/yandex_ru-services_vk_whitelist-block.txt": {
+   "core": "v2rayA",
+   "count": 4683,
+   "size": 101310
+  },
+  "presets/xkeen/xkeen.json": {
+   "core": "XKeen",
+   "count": 2,
+   "size": 404
+  },
+  "presets/xkeen/03_inbounds-hybrid.json": {
+   "core": "XKeen",
+   "count": 4,
+   "size": 1230
+  },
+  "presets/xkeen/03_inbounds-tproxy.json": {
+   "core": "XKeen",
+   "count": 2,
+   "size": 754
+  },
+  "presets/xkeen/03_inbounds-redirect.json": {
+   "core": "XKeen",
+   "count": 2,
+   "size": 542
+  },
+  "presets/xkeen/runet-02_dns-cf.json": {
+   "core": "XKeen",
+   "count": 3,
+   "size": 374
+  },
+  "presets/xkeen/runet-02_dns-gg.json": {
+   "core": "XKeen",
+   "count": 3,
+   "size": 374
+  },
+  "presets/v2raya/runet-ext-direct.txt": {
+   "core": "v2rayA",
+   "count": 4,
+   "size": 560
+  },
+  "presets/xkeen/runet-05_routing.json": {
+   "core": "XKeen",
+   "count": 6,
+   "size": 1406
+  },
+  "presets/v2raya/runet-direct.txt": {
+   "core": "v2rayA",
+   "count": 4683,
+   "size": 101650
+  },
+  "presets/happ/runet-direct.json": {
+   "core": "Happ / INCY",
+   "count": 4,
+   "size": 860
+  },
+  "presets/happ/runet-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 4,
+   "size": 852
+  },
+  "presets/mihomo/runet-rules.yaml": {
+   "core": "mihomo",
+   "count": 2,
+   "size": 624
+  },
+  "presets/sing-box/runet-rules.json": {
+   "core": "sing-box",
+   "count": 2,
+   "size": 938
+  },
+  "presets/xray/runet-routing.json": {
+   "core": "Xray",
+   "count": 5,
+   "size": 1171
+  },
+  "presets/wireguard/runet-allowedips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 1604,
+   "size": 24929
+  },
+  "presets/wireguard/runet-allowedips-full.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 30280,
+   "size": 588871
+  },
+  "presets/xkeen/ru-core-05_routing.json": {
+   "core": "XKeen",
+   "count": 6,
+   "size": 1324
+  },
+  "presets/v2raya/ru-core-direct.txt": {
+   "core": "v2rayA",
+   "count": 4261,
+   "size": 93439
+  },
+  "presets/happ/ru-core-direct.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 797
+  },
+  "presets/mihomo/ru-core-rules.yaml": {
+   "core": "mihomo",
+   "count": 2,
+   "size": 642
+  },
+  "presets/sing-box/ru-core-rules.json": {
+   "core": "sing-box",
+   "count": 2,
+   "size": 950
+  },
+  "presets/wireguard/ru-core-allowedips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 1512,
+   "size": 23428
+  },
+  "presets/xkeen/whitelist-05_routing.json": {
+   "core": "XKeen",
+   "count": 6,
+   "size": 1176
+  },
+  "presets/v2raya/whitelist-direct.txt": {
+   "core": "v2rayA",
+   "count": 793,
+   "size": 17424
+  },
+  "presets/happ/whitelist-direct.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 734
+  },
+  "presets/mihomo/whitelist-rules.yaml": {
+   "core": "mihomo",
+   "count": 2,
+   "size": 660
+  },
+  "presets/sing-box/whitelist-rules.json": {
+   "core": "sing-box",
+   "count": 2,
+   "size": 962
+  },
+  "presets/xray/whitelist-routing.json": {
+   "core": "Xray",
+   "count": 5,
+   "size": 941
+  },
+  "presets/wireguard/whitelist-allowedips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 943,
+   "size": 14251
+  },
+  "presets/xkeen/yandex-05_routing.json": {
+   "core": "XKeen",
+   "count": 6,
+   "size": 1170
+  },
+  "presets/v2raya/yandex-direct.txt": {
+   "core": "v2rayA",
+   "count": 845,
+   "size": 19011
+  },
+  "presets/happ/yandex-direct.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 712
+  },
+  "presets/xkeen/block-vk-05_routing.json": {
+   "core": "XKeen",
+   "count": 5,
+   "size": 1014
+  },
+  "presets/v2raya/block-vk.txt": {
+   "core": "v2rayA",
+   "count": 556,
+   "size": 12071
+  },
+  "presets/happ/block-vk.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 698
+  },
+  "presets/mihomo/block-vk-rules.yaml": {
+   "core": "mihomo",
+   "count": 2,
+   "size": 602
+  },
+  "presets/sing-box/block-vk-rules.json": {
+   "core": "sing-box",
+   "count": 2,
+   "size": 891
+  },
+  "presets/xray/server-block-vk.json": {
+   "core": "Xray",
+   "count": 2,
+   "size": 355
+  },
+  "presets/v2raya/block-ru.txt": {
+   "core": "v2rayA",
+   "count": 4683,
+   "size": 101310
+  },
+  "presets/xray/server-block-ru.json": {
+   "core": "Xray",
+   "count": 2,
+   "size": 599
+  },
+  "presets/index.json": {
+   "core": "Presets",
+   "count": 6,
+   "size": 4893
   },
   "lists/yandex-v4.txt": {
    "core": "list",

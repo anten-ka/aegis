@@ -53,9 +53,11 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
 |---|---|
 | `xray/aegis-ip.dat`, `xray/aegis-site.dat` | Xray, 3X-UI, Happ, INCY: сети и домены, теги `yandex`, `ru-services`, `vk`, `whitelist` |
 | `xray/aegis-ip.dat.sha256`, `xray/aegis-site.dat.sha256` | SHA-256 файлов (64 знака): по нему INCY и скрипт обновления понимают, что файл сменился и скачался целиком |
-| `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` |
-| `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing): домены. `.srs` — двоичный, версия 2, читает sing-box 1.10 и новее |
-| `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 |
+| `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` (плюс объединённые `runet-*` и `ru-core-*`) |
+| `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing, Podkop): домены (плюс объединённые `runet` и `ru-core`). `.srs` — двоичный, версия 2 |
+| `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 (плюс объединённые `runet` и `ru-core`) |
+| `v2raya/<набор>-direct.txt`, `v2raya/<набор>-block.txt` | v2rayA: самодостаточные правила RoutingA (все 15 наборов × 2 действия, < 512 КБ, автообновление по URL раз в 24 ч) |
+| `presets/` и `presets/index.json` | постоянные человекочитаемые пресеты для XKeen 2.3+, v2rayA, OpenWrt, sing-box 1.14, mihomo, Xray, Happ/INCY и WireGuard |
 | `happ/<набор>-direct.json`, `happ/<набор>-block.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY: напрямую или блокировать, 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
 | `shadowrocket/<список>.list` | Shadowrocket: `DOMAIN-SUFFIX` и `IP-CIDR …,no-resolve` для RULE-SET |
 | `amnezia/<список>.json` | приложение AmneziaVPN: раздельное туннелирование (только IPv4) |
@@ -67,6 +69,27 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
 | `summary.md`, `stats.json` | что в списках сегодня и что изменилось |
 
 Ссылки на файлы — `https://raw.githubusercontent.com/anten-ka/aegis/main/<файл>`.
+
+## Постоянные пресеты (`presets/`, `v2raya/`, объединённые `runet`/`ru-core`)
+
+Помимо пофайловых списков по каждому тегу, сборка публикует стабильные короткие URL в `presets/` и объединённые наборы `runet` (все 4 списка) и `ru-core` (`yandex` + `ru-services` + `vk`). Каталог всех ссылок — [`presets/index.json`](presets/index.json).
+
+- **v2rayA (RoutingA по URL, обновление каждые 24 часа):** в Settings → RoutingA → URL укажите один из файлов:
+  - `presets/v2raya/runet-direct.txt` — весь рунет и банки напрямую (или `ru-core-direct.txt`, `whitelist-direct.txt`, `yandex-direct.txt`, `block-vk.txt`, `block-ru.txt`);
+  - `presets/v2raya/runet-ext-direct.txt` — компактный вариант через `ext:"aegis-site.dat:..."` / `ext:"aegis-ip.dat:..."` (если `.dat` уже лежат в каталоге ресурсов v2rayA);
+  - для произвольной комбинации списков — `v2raya/<набор>-<direct|block>.txt` (все 30 файлов, каждый < 512 КБ, все IPv4/IPv6 CIDR в кавычках).
+- **XKeen 2.3+ на Keenetic (`presets/xkeen/`):**
+  - `presets/xkeen/xkeen.json` — конфиг `/opt/etc/xkeen/xkeen.json` с автообновлением `aegis-ip.dat` и `aegis-site.dat`;
+  - `presets/xkeen/03_inbounds-hybrid.json` (`-tproxy.json`, `-redirect.json`) — входящие Xray v26 (`protocol: "tunnel"`, `allowedNetwork`, DSCP 61 `force-proxy-*`);
+  - `presets/xkeen/{runet,ru-core,whitelist,yandex,block-vk}-05_routing.json` и `presets/xkeen/runet-02_dns-{cf,gg}.json`.
+- **sing-box 1.14 / OpenWrt (`sing-box/*-{runet,ru-core}.srs`, `presets/sing-box/`):**
+  - одна пара объединённых rule-set вместо 8 файлов: `sing-box/geosite-aegis-runet.srs` + `sing-box/geoip-aegis-runet.srs` (и `*-ru-core.srs`);
+  - готовые фрагменты `route` (`update_interval: "24h"`, `action: "route"` / `"reject"`): `presets/sing-box/{runet,ru-core,whitelist,block-vk}-rules.json`.
+- **mihomo / Nikki / OpenClash, Xray, Happ/INCY, WireGuard:**
+  - объединённые списки `mihomo/{runet,ru-core}-{domain,ip}.txt` и фрагменты `presets/mihomo/{runet,ru-core,whitelist,block-vk}-rules.yaml`;
+  - маршрутизация Xray `presets/xray/{runet-routing,whitelist-routing,server-block-vk,server-block-ru}.json`;
+  - профили `presets/happ/{runet-direct,runet-direct-gg,ru-core-direct,whitelist-direct,yandex-direct,block-vk}.json`;
+  - строки `AllowedIPs` `presets/wireguard/{runet-allowedips,runet-allowedips-full,ru-core-allowedips,whitelist-allowedips}.txt`.
 
 ## Подключения WireGuard и AmneziaWG: где действуют правила
 

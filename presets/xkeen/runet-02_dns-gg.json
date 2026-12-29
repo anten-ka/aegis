@@ -1,0 +1,19 @@
+{
+  "dns": {
+    "queryStrategy": "UseIP",
+    "servers": [
+      {
+        "address": "77.88.8.8",
+        "domains": [
+          "ext:aegis-site.dat:yandex",
+          "ext:aegis-site.dat:ru-services",
+          "ext:aegis-site.dat:vk",
+          "ext:aegis-site.dat:whitelist"
+        ],
+        "skipFallback": true
+      },
+      "8.8.8.8",
+      "8.8.4.4"
+    ]
+  }
+}

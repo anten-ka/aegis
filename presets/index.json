@@ -1,0 +1,137 @@
+{
+  "format": 1,
+  "generated": 1798451858,
+  "base": "https://raw.githubusercontent.com/anten-ka/aegis/main/",
+  "shared": {
+    "xray_ip_dat": "xray/aegis-ip.dat",
+    "xray_site_dat": "xray/aegis-site.dat",
+    "xray_ip_sha256": "xray/aegis-ip.dat.sha256",
+    "xray_site_sha256": "xray/aegis-site.dat.sha256",
+    "xkeen_json": "presets/xkeen/xkeen.json",
+    "xkeen_inbounds_hybrid": "presets/xkeen/03_inbounds-hybrid.json",
+    "xkeen_inbounds_tproxy": "presets/xkeen/03_inbounds-tproxy.json",
+    "xkeen_inbounds_redirect": "presets/xkeen/03_inbounds-redirect.json",
+    "xkeen_dns_cf": "presets/xkeen/runet-02_dns-cf.json",
+    "xkeen_dns_gg": "presets/xkeen/runet-02_dns-gg.json",
+    "v2raya_runet_ext": "presets/v2raya/runet-ext-direct.txt",
+    "singbox_runet_geosite": "sing-box/geosite-aegis-runet.srs",
+    "singbox_runet_geoip": "sing-box/geoip-aegis-runet.srs",
+    "singbox_ru_core_geosite": "sing-box/geosite-aegis-ru-core.srs",
+    "singbox_ru_core_geoip": "sing-box/geoip-aegis-ru-core.srs",
+    "mihomo_runet_domain": "mihomo/runet-domain.txt",
+    "mihomo_runet_ip": "mihomo/runet-ip.txt",
+    "mihomo_ru_core_domain": "mihomo/ru-core-domain.txt",
+    "mihomo_ru_core_ip": "mihomo/ru-core-ip.txt",
+    "aegis_update_sh": "scripts/aegis-update.sh"
+  },
+  "presets": [
+    {
+      "slug": "runet",
+      "title": "Весь рунет и банки (напрямую)",
+      "title_en": "All Runet & banks (direct)",
+      "lists": [
+        "yandex",
+        "ru-services",
+        "vk",
+        "whitelist"
+      ],
+      "action": "direct",
+      "files": {
+        "xkeen_routing": "presets/xkeen/runet-05_routing.json",
+        "v2raya": "presets/v2raya/runet-direct.txt",
+        "v2raya_ext": "presets/v2raya/runet-ext-direct.txt",
+        "happ": "presets/happ/runet-direct.json",
+        "happ_gg": "presets/happ/runet-direct-gg.json",
+        "mihomo": "presets/mihomo/runet-rules.yaml",
+        "sing_box": "presets/sing-box/runet-rules.json",
+        "xray": "presets/xray/runet-routing.json",
+        "wireguard": "presets/wireguard/runet-allowedips.txt",
+        "wireguard_full": "presets/wireguard/runet-allowedips-full.txt"
+      }
+    },
+    {
+      "slug": "ru-core",
+      "title": "Яндекс + сервисы рунета + ВК (напрямую)",
+      "title_en": "Yandex + RU services + VK (direct)",
+      "lists": [
+        "yandex",
+        "ru-services",
+        "vk"
+      ],
+      "action": "direct",
+      "files": {
+        "xkeen_routing": "presets/xkeen/ru-core-05_routing.json",
+        "v2raya": "presets/v2raya/ru-core-direct.txt",
+        "happ": "presets/happ/ru-core-direct.json",
+        "mihomo": "presets/mihomo/ru-core-rules.yaml",
+        "sing_box": "presets/sing-box/ru-core-rules.json",
+        "wireguard": "presets/wireguard/ru-core-allowedips.txt"
+      }
+    },
+    {
+      "slug": "whitelist",
+      "title": "RoscomVPN: рунет и банки (напрямую)",
+      "title_en": "RoscomVPN whitelist & banks (direct)",
+      "lists": [
+        "whitelist"
+      ],
+      "action": "direct",
+      "files": {
+        "xkeen_routing": "presets/xkeen/whitelist-05_routing.json",
+        "v2raya": "presets/v2raya/whitelist-direct.txt",
+        "happ": "presets/happ/whitelist-direct.json",
+        "mihomo": "presets/mihomo/whitelist-rules.yaml",
+        "sing_box": "presets/sing-box/whitelist-rules.json",
+        "xray": "presets/xray/whitelist-routing.json",
+        "wireguard": "presets/wireguard/whitelist-allowedips.txt"
+      }
+    },
+    {
+      "slug": "yandex",
+      "title": "Яндекс (напрямую)",
+      "title_en": "Yandex (direct)",
+      "lists": [
+        "yandex"
+      ],
+      "action": "direct",
+      "files": {
+        "xkeen_routing": "presets/xkeen/yandex-05_routing.json",
+        "v2raya": "presets/v2raya/yandex-direct.txt",
+        "happ": "presets/happ/yandex-direct.json"
+      }
+    },
+    {
+      "slug": "block-vk",
+      "title": "Блокировать ВК и Mail.ru",
+      "title_en": "Block VK & Mail.ru",
+      "lists": [
+        "vk"
+      ],
+      "action": "block",
+      "files": {
+        "xkeen_routing": "presets/xkeen/block-vk-05_routing.json",
+        "v2raya": "presets/v2raya/block-vk.txt",
+        "happ": "presets/happ/block-vk.json",
+        "mihomo": "presets/mihomo/block-vk-rules.yaml",
+        "sing_box": "presets/sing-box/block-vk-rules.json",
+        "xray": "presets/xray/server-block-vk.json"
+      }
+    },
+    {
+      "slug": "block-ru",
+      "title": "Блокировать весь рунет (на сервере)",
+      "title_en": "Block all Runet (server)",
+      "lists": [
+        "yandex",
+        "ru-services",
+        "vk",
+        "whitelist"
+      ],
+      "action": "block",
+      "files": {
+        "v2raya": "presets/v2raya/block-ru.txt",
+        "xray": "presets/xray/server-block-ru.json"
+      }
+    }
+  ]
+}

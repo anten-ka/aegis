@@ -1,0 +1,65 @@
+{
+  "inbounds": [
+    {
+      "tag": "redirect",
+      "port": 1181,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "tproxy",
+      "port": 1181,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "udp",
+        "followRedirect": true
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tproxy": "tproxy"
+        }
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "quic"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "force-proxy-redirect",
+      "port": 1191,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      }
+    },
+    {
+      "tag": "force-proxy-tproxy",
+      "port": 1191,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "udp",
+        "followRedirect": true
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tproxy": "tproxy"
+        }
+      }
+    }
+  ]
+}

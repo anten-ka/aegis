@@ -26,7 +26,8 @@ def bad(msg):
 
 def consts():
     src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build.py'), encoding='utf-8').read()
-    want = {'LISTS', 'TAGS', 'FILE', 'PUB', 'HAPP_LAN', 'HAPP_DNS', 'HAPP_DNS_SFX', 'LAN4', 'LAN6'}
+    want = {'LISTS', 'TAGS', 'FILE', 'PUB', 'HAPP_LAN', 'HAPP_DNS', 'HAPP_DNS_SFX', 'LAN4', 'LAN6',
+            'BUNDLES', 'V2RAYA_MAX_BYTES', 'V2RAYA_CHUNK', 'ROUTING_LAN4', 'ROUTING_LAN6', 'RU_DNS', 'PRESET_CATALOG'}
     got = {}
     for node in ast.parse(src).body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
@@ -39,6 +40,100 @@ def consts():
     if missing:
         sys.exit('validate: в build.py не нашлось %s' % ', '.join(sorted(missing)))
     return got
+
+
+def dedup_domains(names):
+    s = set(names)
+    keep = []
+    for d in s:
+        parts = d.split('.')
+        if not any('.'.join(parts[i:]) in s for i in range(1, len(parts) - 1)):
+            keep.append(d)
+    return sorted(keep)
+
+
+def collapse_nets(nets):
+    nets = list(nets)
+    v4 = sorted(ia.collapse_addresses(n for n in nets if n.version == 4))
+    v6 = sorted(ia.collapse_addresses(n for n in nets if n.version == 6))
+    return v4 + v6
+
+
+def check_v2raya(rel, t, action, want_doms, want_nets, C):
+    raw_len = len(t.encode('utf-8'))
+    if raw_len == 0 or raw_len >= C['V2RAYA_MAX_BYTES']:
+        bad('%s: размер %d байт вне (0, %d)' % (rel, raw_len, C['V2RAYA_MAX_BYTES']))
+        return
+    if not t.endswith('\n'):
+        bad('%s: нет перевода строки в конце' % rel)
+    lines = t.splitlines()
+    lan4_line = 'ip(%s) -> direct' % ', '.join('"%s"' % x for x in C['ROUTING_LAN4'])
+    lan6_line = 'ip(%s) -> direct' % ', '.join('"%s"' % x for x in C['ROUTING_LAN6'])
+    dns_line = 'ip(%s) -> direct' % ', '.join('"%s/32"' % x for x in C['RU_DNS'])
+    min_hdr = 5 if action == 'direct' else 4
+    if len(lines) < min_hdr:
+        bad('%s: слишком мало строк (%d)' % (rel, len(lines)))
+        return
+    if not lines[0].startswith('# Aegis RoutingA: '):
+        bad('%s: нет заголовка # Aegis RoutingA' % rel)
+    if lines[1] != 'default: proxy':
+        bad('%s: строка 2 не «default: proxy»' % rel)
+    if lines[2] != lan4_line:
+        bad('%s: строка 3 не LAN IPv4' % rel)
+    if lines[3] != lan6_line:
+        bad('%s: строка 4 не LAN IPv6' % rel)
+    start = 4
+    if action == 'direct':
+        if lines[4] != dns_line:
+            bad('%s: строка 5 не RU DNS direct' % rel)
+        start = 5
+    else:
+        if any('77.88.8.8' in ln for ln in lines):
+            bad('%s: в block-файле не должно быть правила 77.88.8.8' % rel)
+
+    got_doms, got_nets = [], []
+    dom_re = re.compile(r'^domain\((.+)\) -> (direct|block)$')
+    ip_re = re.compile(r'^ip\((.+)\) -> (direct|block)$')
+    chunk = C['V2RAYA_CHUNK']
+    for idx, ln in enumerate(lines[start:], start + 1):
+        dm = dom_re.match(ln)
+        if dm:
+            if dm.group(2) != action:
+                bad('%s:%d: действие %r != %r' % (rel, idx, dm.group(2), action))
+                continue
+            items = [x.strip() for x in dm.group(1).split(',')]
+            if not (1 <= len(items) <= chunk):
+                bad('%s:%d: размер чанка доменов %d' % (rel, idx, len(items)))
+            for it in items:
+                if not it.startswith('domain: ') or not HOST.match(it[8:]):
+                    bad('%s:%d: неверный элемент домена %r' % (rel, idx, it[:60]))
+                else:
+                    got_doms.append(it[8:])
+            continue
+        im = ip_re.match(ln)
+        if im:
+            if im.group(2) != action:
+                bad('%s:%d: действие %r != %r' % (rel, idx, im.group(2), action))
+                continue
+            items = [x.strip() for x in im.group(1).split(',')]
+            if not (1 <= len(items) <= chunk):
+                bad('%s:%d: размер чанка IP %d' % (rel, idx, len(items)))
+            for it in items:
+                if not (len(it) >= 3 and it[0] == '"' and it[-1] == '"' and '"' not in it[1:-1]):
+                    bad('%s:%d: CIDR не в кавычках (критично для IPv6 RoutingA): %r' % (rel, idx, it[:60]))
+                    continue
+                cidr_s = it[1:-1]
+                n = net(cidr_s, '%s:%d' % (rel, idx))
+                if n is not None:
+                    if str(n) != cidr_s:
+                        bad('%s:%d: сеть %r не в каноническом виде' % (rel, idx, cidr_s))
+                    got_nets.append(n)
+            continue
+        bad('%s:%d: некорректная строка RoutingA: %r' % (rel, idx, ln[:80]))
+    if got_doms != want_doms:
+        bad('%s: домены не совпадают со списками mihomo (%d != %d)' % (rel, len(got_doms), len(want_doms)))
+    if got_nets != want_nets:
+        bad('%s: сети не совпадают со списками mihomo (%d != %d)' % (rel, len(got_nets), len(want_nets)))
 
 
 def read(out, rel, binary=False):
@@ -281,7 +376,343 @@ def main():
                     # Как Happ читает «+» и «/» внутри happ://routing/onadd/{base64}, не проверено;
                     # в ASCII-тексте без «>», «?», «~» их не бывает — держим так.
                     bad('%s: в base64 есть «+» или «/» — ссылка happ:// может не открыться' % rel)
+        # v2rayA RoutingA (самодостаточные, 15 наборов × 2 действия)
+        c_doms = dedup_domains(d for f in c for d in doms[f])
+        c_nets = collapse_nets(x for f in c for x in ips[f])
+        for action in ('direct', 'block'):
+            rel = 'v2raya/%s-%s.txt' % (name, action)
+            t = read(out, rel)
+            if t is not None:
+                check_v2raya(rel, t, action, c_doms, c_nets, C)
+
+    # Объединённые наборы mihomo и sing-box (runet, ru-core)
+    for slug, groups in C['BUNDLES'].items():
+        gfiles = [C['FILE'][g] for g in groups]
+        b_doms = dedup_domains(d for f in gfiles for d in doms[f])
+        b_nets = collapse_nets(x for f in gfiles for x in ips[f])
+        rel = 'mihomo/%s-domain.txt' % slug
+        t = read(out, rel)
+        if t is not None:
+            lines = [s for s in t.split('\n') if s]
+            if lines != ['+.' + d for d in b_doms]:
+                bad('%s: не совпадает с объединёнными доменами %s' % (rel, slug))
+        rel = 'mihomo/%s-ip.txt' % slug
+        t = read(out, rel)
+        if t is not None:
+            lines = [s for s in t.split('\n') if s]
+            if lines != [str(x) for x in b_nets]:
+                bad('%s: не совпадает с объединёнными сетями %s' % (rel, slug))
+        for kind, field, want in (('geosite', 'domain_suffix', b_doms), ('geoip', 'ip_cidr', [str(x) for x in b_nets])):
+            rel = 'sing-box/%s-aegis-%s.json' % (kind, slug)
+            t = read(out, rel)
+            if t is not None:
+                try:
+                    j = json.loads(t)
+                    if j.get('version') != 2 or j.get('rules') != [{field: want}]:
+                        bad('%s: не version 2 или не совпадает с объединённым списком %s' % (rel, slug))
+                except ValueError as e:
+                    bad('%s: %s' % (rel, e))
+
+    # Постоянные пресеты (presets/)
+    check_presets(out, C)
     return finish()
+
+
+def check_presets(out, C):
+    # 1. presets/xkeen/xkeen.json
+    rel = 'presets/xkeen/xkeen.json'
+    t = read(out, rel)
+    if t is not None:
+        try:
+            j = json.loads(t)
+            want_geo = [
+                {'file': 'aegis-ip.dat', 'url': C['PUB'] + 'xray/aegis-ip.dat'},
+                {'file': 'aegis-site.dat', 'url': C['PUB'] + 'xray/aegis-site.dat'},
+            ]
+            if not (j.get('retries_download') == 3 and j.get('retry_delay_download') == 5
+                    and isinstance(j.get('xray'), dict) and j['xray'].get('geofile_update') is True
+                    and j['xray'].get('geodata') == want_geo):
+                bad('%s: неожиданный формат xkeen.json' % rel)
+        except ValueError as e:
+            bad('%s: %s' % (rel, e))
+
+    # 2. presets/xkeen/03_inbounds-{hybrid,tproxy,redirect}.json
+    want_inb = {
+        'hybrid': ['redirect', 'tproxy', 'force-proxy-redirect', 'force-proxy-tproxy'],
+        'tproxy': ['tproxy', 'force-proxy-tproxy'],
+        'redirect': ['redirect', 'force-proxy-redirect'],
+    }
+    for mode, tags in want_inb.items():
+        rel = 'presets/xkeen/03_inbounds-%s.json' % mode
+        t = read(out, rel)
+        if t is None:
+            continue
+        try:
+            j = json.loads(t)
+            inbs = j.get('inbounds')
+            if not isinstance(inbs, list) or [x.get('tag') for x in inbs] != tags:
+                bad('%s: теги inbounds не %s' % (rel, tags))
+                continue
+            for ib in inbs:
+                st = ib.get('settings') or {}
+                if ib.get('protocol') != 'tunnel' or not st.get('allowedNetwork') or st.get('followRedirect') is not True:
+                    bad('%s: inbound %r не соответствует Xray v26 tunnel/allowedNetwork' % (rel, ib.get('tag')))
+                if 'tproxy' in ib.get('tag', ''):
+                    if ((ib.get('streamSettings') or {}).get('sockopt') or {}).get('tproxy') != 'tproxy':
+                        bad('%s: inbound %r без sockopt.tproxy=tproxy' % (rel, ib.get('tag')))
+                want_port = 1191 if ib['tag'].startswith('force-proxy-') else 1181
+                if ib.get('port') != want_port:
+                    bad('%s: inbound %r порт %r != %d' % (rel, ib['tag'], ib.get('port'), want_port))
+        except (ValueError, TypeError) as e:
+            bad('%s: %s' % (rel, e))
+
+    # 3. presets/xkeen/runet-02_dns-{cf,gg}.json
+    runet_site_tags = ['ext:aegis-site.dat:' + C['FILE'][g] for g in C['BUNDLES']['runet']]
+    for prov, ips_up in (('cf', ['1.1.1.1', '1.0.0.1']), ('gg', ['8.8.8.8', '8.8.4.4'])):
+        rel = 'presets/xkeen/runet-02_dns-%s.json' % prov
+        t = read(out, rel)
+        if t is None:
+            continue
+        try:
+            j = json.loads(t)
+            dns = j.get('dns') or {}
+            srvs = dns.get('servers') or []
+            if not (dns.get('queryStrategy') == 'UseIP' and len(srvs) == 3
+                    and isinstance(srvs[0], dict) and srvs[0].get('address') == C['RU_DNS'][0]
+                    and srvs[0].get('domains') == runet_site_tags and srvs[0].get('skipFallback') is True
+                    and srvs[1:] == ips_up):
+                bad('%s: неожиданный формат 02_dns' % rel)
+        except ValueError as e:
+            bad('%s: %s' % (rel, e))
+
+    # 4. presets/v2raya/runet-ext-direct.txt
+    rel = 'presets/v2raya/runet-ext-direct.txt'
+    t = read(out, rel)
+    if t is not None:
+        raw_len = len(t.encode('utf-8'))
+        if raw_len == 0 or raw_len >= C['V2RAYA_MAX_BYTES']:
+            bad('%s: размер %d вне лимита' % (rel, raw_len))
+        want_dom_ext = 'domain(%s) -> direct' % ', '.join(
+            'ext:"aegis-site.dat:%s"' % C['FILE'][g] for g in C['BUNDLES']['runet'])
+        want_ip_ext = 'ip(%s) -> direct' % ', '.join(
+            'ext:"aegis-ip.dat:%s"' % C['FILE'][g] for g in C['BUNDLES']['runet'])
+        lines = t.splitlines()
+        if not (lines and lines[0].startswith('# Aegis RoutingA') and 'default: proxy' in lines
+                and want_dom_ext in lines and want_ip_ext in lines
+                and any('77.88.8.8/32' in ln for ln in lines)):
+            bad('%s: неверный формат компактного ext RoutingA' % rel)
+
+    # 5. По всем каноническим пресетам из PRESET_CATALOG
+    lan_all = list(C['ROUTING_LAN4']) + list(C['ROUTING_LAN6'])
+    for slug, groups, action, _, _ in C['PRESET_CATALOG']:
+        gfiles = [C['FILE'][g] for g in groups]
+        cname = '_'.join(gfiles)
+        want_site_ext = ['ext:aegis-site.dat:' + f for f in gfiles]
+        want_ip_ext = ['ext:aegis-ip.dat:' + f for f in gfiles]
+
+        # XKeen 05_routing
+        if slug != 'block-ru':
+            rel = 'presets/xkeen/%s-05_routing.json' % slug
+            t = read(out, rel)
+            if t is not None:
+                try:
+                    j = json.loads(t)
+                    rt = j.get('routing') or {}
+                    rules = rt.get('rules') or []
+                    out_tag = 'direct' if action == 'direct' else 'block'
+                    want_rules = [
+                        {'type': 'field', 'inboundTag': ['force-proxy-redirect', 'force-proxy-tproxy'], 'outboundTag': 'vless-reality'},
+                        {'type': 'field', 'ip': lan_all, 'outboundTag': 'direct'},
+                    ]
+                    if action == 'direct':
+                        want_rules.append({'type': 'field', 'ip': list(C['RU_DNS']), 'outboundTag': 'direct'})
+                    want_rules.extend([
+                        {'type': 'field', 'domain': want_site_ext, 'outboundTag': out_tag},
+                        {'type': 'field', 'ip': want_ip_ext, 'outboundTag': out_tag},
+                        {'type': 'field', 'inboundTag': ['redirect', 'tproxy'], 'outboundTag': 'vless-reality'},
+                    ])
+                    if rt.get('domainStrategy') != 'IPIfNonMatch' or rules != want_rules:
+                        bad('%s: правила XKeen routing не совпадают с эталоном' % rel)
+                except ValueError as e:
+                    bad('%s: %s' % (rel, e))
+
+        # v2rayA preset == v2raya/<combo>-<action>.txt
+        v_rel = 'presets/v2raya/%s.txt' % (slug if action == 'block' else slug + '-direct')
+        v_src = 'v2raya/%s-%s.txt' % (cname, action)
+        vt, vst = read(out, v_rel), read(out, v_src)
+        if vt is not None and vst is not None and vt != vst:
+            bad('%s: не совпадает с %s' % (v_rel, v_src))
+
+        # Happ preset == happ/<combo>-<action>.json
+        if slug != 'block-ru':
+            h_rel = 'presets/happ/%s.json' % (slug if action == 'block' else slug + '-direct')
+            h_src = 'happ/%s-%s.json' % (cname, action)
+            ht, hst = read(out, h_rel), read(out, h_src)
+            if ht is not None and hst is not None and ht != hst:
+                bad('%s: не совпадает с %s' % (h_rel, h_src))
+            if slug == 'runet':
+                hg_rel, hg_src = 'presets/happ/runet-direct-gg.json', 'happ/%s-direct-gg.json' % cname
+                hgt, hgst = read(out, hg_rel), read(out, hg_src)
+                if hgt is not None and hgst is not None and hgt != hgst:
+                    bad('%s: не совпадает с %s' % (hg_rel, hg_src))
+
+        # mihomo & sing-box snippets
+        if slug in ('runet', 'ru-core', 'whitelist', 'block-vk'):
+            target = 'vk' if slug == 'block-vk' else slug
+            act_m = 'DIRECT' if action == 'direct' else 'REJECT'
+            m_rel = 'presets/mihomo/%s-rules.yaml' % slug
+            mt = read(out, m_rel)
+            if mt is not None:
+                need_lines = (
+                    'rule-providers:',
+                    '    url: %smihomo/%s-domain.txt' % (C['PUB'], target),
+                    '    url: %smihomo/%s-ip.txt' % (C['PUB'], target),
+                    '    interval: 86400',
+                    'rules:',
+                    '  - RULE-SET,aegis-%s-domain,%s' % (target, act_m),
+                    '  - RULE-SET,aegis-%s-ip,%s,no-resolve' % (target, act_m),
+                )
+                for nl in need_lines:
+                    if nl not in mt:
+                        bad('%s: нет строки %r' % (m_rel, nl))
+            sb_rel = 'presets/sing-box/%s-rules.json' % slug
+            sbt = read(out, sb_rel)
+            if sbt is not None:
+                try:
+                    j = json.loads(sbt)
+                    rt = j.get('route') or {}
+                    rs = rt.get('rule_set') or []
+                    rules = rt.get('rules') or []
+                    want_rs = [
+                        {'tag': 'aegis-%s-domain' % target, 'type': 'remote', 'format': 'binary',
+                         'url': C['PUB'] + 'sing-box/geosite-aegis-%s.srs' % target, 'update_interval': '24h'},
+                        {'tag': 'aegis-%s-ip' % target, 'type': 'remote', 'format': 'binary',
+                         'url': C['PUB'] + 'sing-box/geoip-aegis-%s.srs' % target, 'update_interval': '24h'},
+                    ]
+                    want_last = {'rule_set': ['aegis-%s-domain' % target, 'aegis-%s-ip' % target]}
+                    if action == 'direct':
+                        want_last.update({'action': 'route', 'outbound': 'direct'})
+                    else:
+                        want_last['action'] = 'reject'
+                    if rs != want_rs or not rules or rules[-1] != want_last:
+                        bad('%s: неверный формат sing-box 1.14 rule_set/rules' % sb_rel)
+                    if any(r.get('outbound') in ('block', 'dns') for r in rules if isinstance(r, dict)):
+                        bad('%s: устаревший outbound block/dns вместо action' % sb_rel)
+                except ValueError as e:
+                    bad('%s: %s' % (sb_rel, e))
+
+        # Xray routing presets
+        if slug in ('runet', 'whitelist'):
+            x_rel = 'presets/xray/%s-routing.json' % slug
+            xt = read(out, x_rel)
+            if xt is not None:
+                try:
+                    j = json.loads(xt)
+                    rt = j.get('routing') or {}
+                    want_rules = [
+                        {'type': 'field', 'ip': lan_all, 'outboundTag': 'direct'},
+                        {'type': 'field', 'ip': list(C['RU_DNS']), 'outboundTag': 'direct'},
+                        {'type': 'field', 'domain': want_site_ext, 'outboundTag': 'direct'},
+                        {'type': 'field', 'ip': want_ip_ext, 'outboundTag': 'direct'},
+                        {'type': 'field', 'network': 'tcp,udp', 'outboundTag': 'proxy'},
+                    ]
+                    if rt.get('domainStrategy') != 'IPIfNonMatch' or rt.get('rules') != want_rules:
+                        bad('%s: правила Xray routing не совпадают с эталоном' % x_rel)
+                except ValueError as e:
+                    bad('%s: %s' % (x_rel, e))
+        elif slug in ('block-vk', 'block-ru'):
+            x_rel = 'presets/xray/server-%s.json' % slug
+            xt = read(out, x_rel)
+            if xt is not None:
+                try:
+                    j = json.loads(xt)
+                    rt = j.get('routing') or {}
+                    want_rules = [
+                        {'type': 'field', 'domain': want_site_ext, 'outboundTag': 'blocked'},
+                        {'type': 'field', 'ip': want_ip_ext, 'outboundTag': 'blocked'},
+                    ]
+                    if rt.get('domainStrategy') != 'IPIfNonMatch' or rt.get('rules') != want_rules:
+                        bad('%s: правила Xray server-block не совпадают с эталоном' % x_rel)
+                except ValueError as e:
+                    bad('%s: %s' % (x_rel, e))
+
+        # WireGuard presets == wireguard/<combo>-allowedips-<kind>.txt
+        if slug in ('runet', 'ru-core', 'whitelist'):
+            w_rel = 'presets/wireguard/%s-allowedips.txt' % slug
+            w_src = 'wireguard/%s-allowedips-compact.txt' % cname
+            wt, wst = read(out, w_rel), read(out, w_src)
+            if wt is not None and wst is not None and wt != wst:
+                bad('%s: не совпадает с %s' % (w_rel, w_src))
+            if slug == 'runet':
+                wf_rel, wf_src = 'presets/wireguard/runet-allowedips-full.txt', 'wireguard/%s-allowedips-full.txt' % cname
+                wft, wfst = read(out, wf_rel), read(out, wf_src)
+                if wft is not None and wfst is not None and wft != wfst:
+                    bad('%s: не совпадает с %s' % (wf_rel, wf_src))
+
+    # 6. presets/index.json — целостность каталога и всех ссылок
+    idx_rel = 'presets/index.json'
+    t = read(out, idx_rel)
+    if t is None:
+        return
+    try:
+        idx = json.loads(t)
+    except ValueError as e:
+        bad('%s: %s' % (idx_rel, e))
+        return
+    if not (isinstance(idx, dict) and idx.get('format') == 1 and idx.get('base') == C['PUB']
+            and isinstance(idx.get('generated'), int) and not isinstance(idx.get('generated'), bool)
+            and isinstance(idx.get('shared'), dict) and idx['shared']
+            and isinstance(idx.get('presets'), list)):
+        bad('%s: некорректные верхнеуровневые поля' % idx_rel)
+        return
+    want_slugs = [row[0] for row in C['PRESET_CATALOG']]
+    got_slugs = [p.get('slug') for p in idx['presets'] if isinstance(p, dict)]
+    if got_slugs != want_slugs:
+        bad('%s: список slug %s != %s' % (idx_rel, got_slugs, want_slugs))
+    indexed_presets = set()
+
+    def check_ref(ref, owner):
+        if not isinstance(ref, str) or not ref or ref.startswith('/') or '..' in ref.split('/'):
+            bad('%s: некорректный путь %r в %s' % (idx_rel, ref, owner))
+            return
+        if ref.startswith('presets/'):
+            indexed_presets.add(ref)
+        p = os.path.join(out, ref)
+        if ref.endswith('.srs'):
+            src = os.path.join(out, ref[:-4] + '.json')
+            if not os.path.isfile(src) or os.path.getsize(src) == 0:
+                bad('%s: нет исходника %s для %s' % (idx_rel, ref[:-4] + '.json', ref))
+            if os.path.isfile(p) and open(p, 'rb').read(4) != b'SRS\x02':
+                bad('%s: %s не SRS версии 2' % (idx_rel, ref))
+        elif ref.startswith('scripts/'):
+            if os.path.isdir(os.path.join(out, 'scripts')) and not (os.path.isfile(p) and os.path.getsize(p) > 0):
+                bad('%s: ссылка %s ведёт на отсутствующий скрипт' % (idx_rel, ref))
+        else:
+            if not (os.path.isfile(p) and os.path.getsize(p) > 0):
+                bad('%s: ссылка %s в %s отсутствует или пуста' % (idx_rel, ref, owner))
+
+    for k, ref in idx['shared'].items():
+        check_ref(ref, 'shared.' + k)
+    for p_entry in idx['presets']:
+        if not isinstance(p_entry, dict) or not isinstance(p_entry.get('files'), dict) or not p_entry['files']:
+            bad('%s: пустой или некорректный пресет %r' % (idx_rel, p_entry))
+            continue
+        for k, ref in p_entry['files'].items():
+            check_ref(ref, 'presets.%s.%s' % (p_entry.get('slug'), k))
+
+    # Проверяем, что все файлы в presets/ (кроме index.json) перечислены в каталоге.
+    pdir = os.path.join(out, 'presets')
+    if os.path.isdir(pdir):
+        on_disk = set()
+        for root, _, fnames in os.walk(pdir):
+            for fn in fnames:
+                full = os.path.join(root, fn)
+                rel_p = os.path.relpath(full, out).replace(os.sep, '/')
+                if rel_p != idx_rel:
+                    on_disk.add(rel_p)
+        extra = sorted(on_disk - indexed_presets)
+        if extra:
+            bad('%s: файлы в presets/ не указаны в каталоге: %s' % (idx_rel, ', '.join(extra)))
 
 
 def finish():

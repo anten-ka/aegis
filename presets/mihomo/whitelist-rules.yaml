@@ -1,0 +1,20 @@
+# Aegis mihomo rules: whitelist (direct) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-whitelist-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/whitelist-domain.txt
+    path: ./rule-set/aegis-whitelist-domain.txt
+    interval: 86400
+  aegis-whitelist-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/whitelist-ip.txt
+    path: ./rule-set/aegis-whitelist-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-whitelist-domain,DIRECT
+  - RULE-SET,aegis-whitelist-ip,DIRECT,no-resolve

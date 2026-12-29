@@ -1,0 +1,20 @@
+# Aegis mihomo rules: block-vk (block) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-vk-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/vk-domain.txt
+    path: ./rule-set/aegis-vk-domain.txt
+    interval: 86400
+  aegis-vk-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/vk-ip.txt
+    path: ./rule-set/aegis-vk-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-vk-domain,REJECT
+  - RULE-SET,aegis-vk-ip,REJECT,no-resolve

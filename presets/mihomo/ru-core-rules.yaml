@@ -1,0 +1,20 @@
+# Aegis mihomo rules: ru-core (direct) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-ru-core-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/ru-core-domain.txt
+    path: ./rule-set/aegis-ru-core-domain.txt
+    interval: 86400
+  aegis-ru-core-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/ru-core-ip.txt
+    path: ./rule-set/aegis-ru-core-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-ru-core-domain,DIRECT
+  - RULE-SET,aegis-ru-core-ip,DIRECT,no-resolve

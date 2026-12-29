@@ -23,7 +23,7 @@ repo="${1:?}"; new="${2:?}"
 lists=(yandex ru-services vk whitelist)
 # Каталоги файлов списков: их берут страница, профили и серверы. От них зависят
 # сообщение коммита и релиз.
-outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket)
+outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket v2raya presets)
 # Каталоги, которые пишет только сборка: файлы списков и кеш RIPE.
 dirs=("${outdirs[@]}" cache)
 day=$(date -u +%Y-%m-%d)
@@ -31,7 +31,12 @@ day=$(date -u +%Y-%m-%d)
 grep -qx 'format=1' "$new/meta" || { echo "::error::В meta нет format=1 — не публикую" >&2; exit 1; }
 grep -qx 'ok=1' "$new/meta" || { echo "::error::Сборка не прошла проверки — не публикую" >&2; exit 1; }
 need=(xray/aegis-ip.dat xray/aegis-site.dat xray/aegis-ip.dat.sha256 xray/aegis-site.dat.sha256
-      stats.json summary.md)
+      stats.json summary.md
+      presets/index.json presets/xkeen/xkeen.json presets/v2raya/runet-direct.txt
+      v2raya/yandex_ru-services_vk_whitelist-direct.txt
+      sing-box/geosite-aegis-runet.srs sing-box/geoip-aegis-runet.srs
+      sing-box/geosite-aegis-ru-core.srs sing-box/geoip-aegis-ru-core.srs
+      mihomo/runet-domain.txt mihomo/runet-ip.txt)
 all_combo=$(IFS=_; echo "${lists[*]}")
 for act in direct block; do
     for sfx in '' -gg -nodns; do

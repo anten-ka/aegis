@@ -60,6 +60,45 @@ for f in aegis-ip.dat aegis-site.dat; do
         echo "::error::Xray принял несуществующий тег в $f — проверка ничего не проверяет" >&2; exit 1
     fi
 done
+# Проверка пресетов XKeen (03_inbounds-*, *-05_routing.json, runet-02_dns-*) и presets/xray/*.json настоящим Xray.
+cat > "$work/xkeen-outbounds.json" <<'JSON'
+{ "outbounds": [
+  { "tag": "vless-reality", "protocol": "freedom" },
+  { "tag": "proxy", "protocol": "freedom" },
+  { "tag": "direct", "protocol": "freedom" },
+  { "tag": "block", "protocol": "blackhole" },
+  { "tag": "blocked", "protocol": "blackhole" }
+] }
+JSON
+for mode in hybrid tproxy redirect; do
+    cdir="$work/xkeen-$mode"
+    mkdir -p "$cdir"
+    cp "$out/presets/xkeen/03_inbounds-$mode.json" "$cdir/03_inbounds.json"
+    cp "$work/xkeen-outbounds.json" "$cdir/04_outbounds.json"
+    cp "$out/presets/xkeen/runet-05_routing.json" "$cdir/05_routing.json"
+    cp "$out/presets/xkeen/runet-02_dns-cf.json" "$cdir/02_dns.json"
+    XRAY_LOCATION_ASSET="$work/xray" "$work/xray/xray" run -test -confdir "$cdir" \
+        || { echo "::error::Xray не принял presets/xkeen (mode=$mode)" >&2; exit 1; }
+done
+for rfile in "$out"/presets/xkeen/*-05_routing.json; do
+    cdir="$work/xkeen-r-$(basename "$rfile" .json)"
+    mkdir -p "$cdir"
+    cp "$out/presets/xkeen/03_inbounds-hybrid.json" "$cdir/03_inbounds.json"
+    cp "$work/xkeen-outbounds.json" "$cdir/04_outbounds.json"
+    cp "$rfile" "$cdir/05_routing.json"
+    cp "$out/presets/xkeen/runet-02_dns-gg.json" "$cdir/02_dns.json"
+    XRAY_LOCATION_ASSET="$work/xray" "$work/xray/xray" run -test -confdir "$cdir" \
+        || { echo "::error::Xray не принял $rfile" >&2; exit 1; }
+done
+for xfile in "$out"/presets/xray/*.json; do
+    cdir="$work/xray-p-$(basename "$xfile" .json)"
+    mkdir -p "$cdir"
+    echo '{ "inbounds": [{ "port": 10808, "listen": "127.0.0.1", "protocol": "socks" }] }' > "$cdir/03_inbounds.json"
+    cp "$work/xkeen-outbounds.json" "$cdir/04_outbounds.json"
+    cp "$xfile" "$cdir/05_routing.json"
+    XRAY_LOCATION_ASSET="$work/xray" "$work/xray/xray" run -test -confdir "$cdir" \
+        || { echo "::error::Xray не принял $xfile" >&2; exit 1; }
+done
 
 echo "mihomo ${MIHOMO_VERSION}" >&2
 get "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/mihomo-linux-amd64-${MIHOMO_VERSION}.gz" \
@@ -102,7 +141,7 @@ sb="$work/sb/sing-box"
 # Вывод — в переменную, а не в grep -q через канал: под pipefail ранний выход grep
 # роняет конвейер.
 sbmatch() { local r; r=$("$sb" rule-set match -f binary "$1" "$2" 2>&1) || return 1; [[ "$r" == *"match rules"* ]]; }
-for l in "${lists[@]}"; do
+for l in "${lists[@]}" runet ru-core; do
     for kind in geosite geoip; do
         src="$out/sing-box/$kind-aegis-$l.json"
         srs="$out/sing-box/$kind-aegis-$l.srs"
@@ -149,5 +188,25 @@ head -c 40 "$out/sing-box/geoip-aegis-yandex.srs" > "$work/bad.srs"
 if "$sb" rule-set match -f binary "$work/bad.srs" 192.0.2.1 >/dev/null 2>&1; then
     echo "::error::sing-box принял обрезанный .srs — проверка ничего не проверяет" >&2; exit 1
 fi
+# Проверка фрагментов presets/sing-box/*.json через sing-box check.
+for sbfile in "$out"/presets/sing-box/*-rules.json; do
+    python3 -I - "$sbfile" "$work/sb-preset.json" <<'PY'
+import json, sys
+frag = json.load(open(sys.argv[1], encoding='utf-8'))
+cfg = {
+    'log': {'level': 'warn'},
+    'dns': {'servers': [{'tag': 'local', 'type': 'udp', 'server': '1.1.1.1'}]},
+    'inbounds': [{'type': 'mixed', 'tag': 'mixed-in', 'listen': '127.0.0.1', 'listen_port': 7890}],
+    'outbounds': [
+        {'type': 'direct', 'tag': 'direct'},
+        {'type': 'socks', 'tag': 'proxy', 'server': '127.0.0.1', 'server_port': 10808},
+    ],
+    'route': {'default_domain_resolver': 'local', 'final': 'proxy', **frag['route']},
+}
+json.dump(cfg, open(sys.argv[2], 'w', encoding='utf-8'))
+PY
+    "$sb" check -c "$work/sb-preset.json" \
+        || { echo "::error::sing-box check не принял $sbfile" >&2; exit 1; }
+done
 
 echo "Ядра приняли все файлы" >&2
