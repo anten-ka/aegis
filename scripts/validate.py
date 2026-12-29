@@ -429,9 +429,11 @@ def check_presets(out, C):
                 {'file': 'aegis-ip.dat', 'url': C['PUB'] + 'xray/aegis-ip.dat'},
                 {'file': 'aegis-site.dat', 'url': C['PUB'] + 'xray/aegis-site.dat'},
             ]
-            if not (j.get('retries_download') == 3 and j.get('retry_delay_download') == 5
-                    and isinstance(j.get('xray'), dict) and j['xray'].get('geofile_update') is True
-                    and j['xray'].get('geodata') == want_geo):
+            xk = j.get('xkeen') if isinstance(j, dict) else None
+            if not (isinstance(j, dict) and set(j) == {'xkeen'} and isinstance(xk, dict)
+                    and xk.get('retries_download') == 3 and xk.get('retry_delay_download') == 5
+                    and isinstance(xk.get('xray'), dict) and xk['xray'].get('geofile_update') is True
+                    and xk['xray'].get('geodata') == want_geo):
                 bad('%s: неожиданный формат xkeen.json' % rel)
         except ValueError as e:
             bad('%s: %s' % (rel, e))

@@ -455,14 +455,16 @@ def v2raya_ext_routinga(label, action, groups):
 def xkeen_config_json():
     """/opt/etc/xkeen/xkeen.json — автообновление aegis-ip.dat и aegis-site.dat средствами XKeen 2.3+."""
     return {
-        'retries_download': 3,
-        'retry_delay_download': 5,
-        'xray': {
-            'geofile_update': True,
-            'geodata': [
-                {'file': 'aegis-ip.dat', 'url': PUB + 'xray/aegis-ip.dat'},
-                {'file': 'aegis-site.dat', 'url': PUB + 'xray/aegis-site.dat'},
-            ],
+        'xkeen': {
+            'retries_download': 3,
+            'retry_delay_download': 5,
+            'xray': {
+                'geofile_update': True,
+                'geodata': [
+                    {'file': 'aegis-ip.dat', 'url': PUB + 'xray/aegis-ip.dat'},
+                    {'file': 'aegis-site.dat', 'url': PUB + 'xray/aegis-site.dat'},
+                ],
+            },
         },
     }
 

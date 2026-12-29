@@ -1,17 +1,19 @@
 {
-  "retries_download": 3,
-  "retry_delay_download": 5,
-  "xray": {
-    "geofile_update": true,
-    "geodata": [
-      {
-        "file": "aegis-ip.dat",
-        "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/xray/aegis-ip.dat"
-      },
-      {
-        "file": "aegis-site.dat",
-        "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/xray/aegis-site.dat"
-      }
-    ]
+  "xkeen": {
+    "retries_download": 3,
+    "retry_delay_download": 5,
+    "xray": {
+      "geofile_update": true,
+      "geodata": [
+        {
+          "file": "aegis-ip.dat",
+          "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/xray/aegis-ip.dat"
+        },
+        {
+          "file": "aegis-site.dat",
+          "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/xray/aegis-site.dat"
+        }
+      ]
+    }
   }
 }
