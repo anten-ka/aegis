@@ -429,6 +429,27 @@ rci_get() {
     printf '%s\n' "$_rg_code" > "$_rg_code_file"
 }
 
+rci_post_json() {
+    _rp_path="$1"
+    _rp_json="$2"
+    _rp_body="$3"
+    _rp_code_file="$4"
+    write_rci_curl_cfg "$RCI_TOKEN"
+    : > "$_rp_body"
+    _rp_code="$(curl --noproxy '*' -ksS --connect-timeout 3 --max-time 6 \
+        -K "${WORK}/rci.curl" \
+        -H 'Content-Type: application/json' \
+        -o "$_rp_body" -w '%{http_code}' \
+        -d "$_rp_json" \
+        "${AEGIS_RCI_BASE}${_rp_path}" 2>/dev/null || printf '000')"
+    printf '%s\n' "$_rp_code" > "$_rp_code_file"
+    [ "$_rp_code" = "200" ] || return 1
+    if jq -e '[.. | objects | select((.status? // "") == "error")] | length > 0' "$_rp_body" >/dev/null 2>&1; then
+        return 1
+    fi
+    return 0
+}
+
 ndmc_run() {
     _nr_cmd="$1"
     [ -x "$AEGIS_NDMC" ] || return 127
@@ -1343,6 +1364,19 @@ probe_port_listening() {
     return 1
 }
 
+extract_ip_from_probe() {
+    _eip_file="$1"
+    _eip_val="$(awk -F= '/^ip=/{print $2; exit}' "$_eip_file" 2>/dev/null | tr -d '\r\n ')"
+    if [ -z "$_eip_val" ]; then
+        _eip_val="$(awk 'NF {print $1; exit}' "$_eip_file" 2>/dev/null | tr -d '\r\n ')"
+    fi
+    if printf '%s\n' "$_eip_val" | grep -Eq '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; then
+        printf '%s' "$_eip_val"
+    elif printf '%s\n' "$_eip_val" | grep -Eq '^[0-9a-fA-F:]+$' && printf '%s\n' "$_eip_val" | grep -q ':'; then
+        printf '%s' "$_eip_val"
+    fi
+}
+
 extract_ipv4_from_probe() {
     _eip_file="$1"
     _eip_val="$(awk -F= '/^ip=/{print $2; exit}' "$_eip_file" 2>/dev/null | tr -d '\r\n ')"
@@ -1492,6 +1526,13 @@ EOF
 
         if [ "$_pvk_tag_ok" -eq 1 ]; then
             _pvk_pass_cnt=$((_pvk_pass_cnt + 1))
+            _pvk_any_ip="$(extract_ip_from_probe "${_pvk_dir}/trace.out")"
+            if [ -n "$_pvk_any_ip" ]; then
+                case ",${PROBE_VPN_IP}," in
+                    *,"${_pvk_any_ip}",*) ;;
+                    *) PROBE_VPN_IP="${PROBE_VPN_IP:+${PROBE_VPN_IP},}${_pvk_any_ip}" ;;
+                esac
+            fi
             _pvk_ip="$(extract_ipv4_from_probe "${_pvk_dir}/trace.out")"
             if [ -z "$_pvk_ip" ]; then
                 if curl --noproxy '*' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
@@ -1971,10 +2012,16 @@ diag_rci() {
              else [] end)
             | map(select(((.description // "") | ascii_downcase) == (\$want | ascii_downcase)))
             | .[0] // empty
-            | "\(._id) mark=\(.mark // "") table=\(.table // "")"
+            | "\(._id) mark=\(.mark // "") table=\(.table4 // .table // "")"
         ' "\${DTMP}/pol.json" 2>/dev/null || true)"
         echo "policy (\${POL_NAME}): \${_pinfo:-NOT_FOUND}"
         _ptbl="\$(printf '%s' "\$_pinfo" | sed -n 's/.*table=\([0-9]*\).*/\1/p')"
+        if [ -z "\$_ptbl" ]; then
+            _pmark="\$(printf '%s' "\$_pinfo" | sed -n 's/.*mark=\([0-9a-fA-F]*\).*/\1/p')"
+            if [ -n "\$_pmark" ]; then
+                _ptbl="\$(ip -4 rule show 2>/dev/null | awk -v m="0x\${_pmark}" 'tolower(\$0) ~ tolower(m) && /lookup/ && !/blackhole/ {print \$(NF); exit}')"
+            fi
+        fi
         if [ -n "\$_ptbl" ]; then
             echo "route table \${_ptbl}:"
             ip -4 route show table "\$_ptbl" 2>/dev/null | head -n 5 || true
@@ -2183,13 +2230,29 @@ find_xkeen_policy() {
          end)
         | map(select(((.description // "") | ascii_downcase) == ($want | ascii_downcase)))
         | .[0] // empty
-        | [ (._id // ""), (.mark // ""), ((.table // "") | tostring) ] | @tsv
+        | [ (._id // ""), (.mark // ""), ((.table4 // .table // "") | tostring) ] | @tsv
     ' "${WORK}/pol.json" 2>/dev/null || true)"
     [ -n "$_fxp_row" ] || return 1
 
     POLICY_ID="$(printf '%s' "$_fxp_row" | awk -F'\t' '{print $1}')"
     POLICY_MARK="$(printf '%s' "$_fxp_row" | awk -F'\t' '{print $2}')"
     POLICY_TABLE="$(printf '%s' "$_fxp_row" | awk -F'\t' '{print $3}')"
+
+    # Fallback: resolve policy routing table via kernel `ip -4 rule show` using 0x<mark> (matching upstream XKeen 04_register_init.sh:3347)
+    if [ -z "$POLICY_TABLE" ] && [ -n "$POLICY_MARK" ]; then
+        _fxp_hex="0x${POLICY_MARK#0x}"
+        _fxp_hex="0x${_fxp_hex#0X}"
+        POLICY_TABLE="$(ip -4 rule show 2>/dev/null | awk -v m="$_fxp_hex" '
+            BEGIN { lm = tolower(m) }
+            {
+                low = tolower($0)
+                if ((index(low, lm " ") > 0 || index(low, lm "/") > 0) && /lookup/ && !/blackhole/) {
+                    print $(NF)
+                    exit
+                }
+            }
+        ')"
+    fi
     [ -n "$POLICY_ID" ]
 }
 
@@ -2202,6 +2265,21 @@ policy_has_live_default_route() {
         /^[[:space:]]*default[[:space:]]/ { found=1; exit 0 }
         END { exit (found ? 0 : 1) }
     '
+}
+
+wait_for_policy_default_route() {
+    _wfp_max="${1:-5}"
+    _wfp_try=1
+    while [ "$_wfp_try" -le "$_wfp_max" ]; do
+        if find_xkeen_policy && [ -n "$POLICY_MARK" ] && policy_has_live_default_route "$POLICY_TABLE"; then
+            return 0
+        fi
+        if [ "$_wfp_try" -lt "$_wfp_max" ]; then
+            sleep 1
+        fi
+        _wfp_try=$((_wfp_try + 1))
+    done
+    return 1
 }
 
 pick_free_policy_id() {
@@ -2223,13 +2301,17 @@ pick_free_policy_id() {
 }
 
 probe_single_global_wan() {
+    WAN_IFACE_ID=""
+    WAN_IFACE_CLI=""
     rci_get "/rci/show/interface" "${WORK}/ifaces.json" "${WORK}/ifaces.code"
     _psg_code="$(cat "${WORK}/ifaces.code" 2>/dev/null || printf '000')"
     [ "$_psg_code" = "200" ] || return 1
 
-    _psg_defdev="$(ip -4 route show table main default 2>/dev/null | awk '/^[[:space:]]*default[[:space:]]/ && !/(unreachable|prohibit|blackhole)/ {for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+    _psg_def_line="$(ip -4 route show table main default 2>/dev/null | awk '/^[[:space:]]*default[[:space:]]/ && !/(unreachable|prohibit|blackhole)/ {print; exit}')"
+    _psg_defdev="$(printf '%s\n' "$_psg_def_line" | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+    _psg_defsrc="$(printf '%s\n' "$_psg_def_line" | awk '{for (i=1;i<=NF;i++) if ($i=="src") {print $(i+1); exit}}')"
 
-    _psg_cands="$(jq -r --arg dev "$_psg_defdev" '
+    _psg_rows="$(jq -r --arg dev "$_psg_defdev" --arg src "$_psg_defsrc" '
         (if type == "array" then
             map(. + { _id: (.id // .name // "") })
          elif type == "object" then
@@ -2239,24 +2321,91 @@ probe_single_global_wan() {
          end)
         | map(select(
             (.global == true)
-            and ((.connected // "") == "yes" or (.link // "") == "up" or (.state // "") == "up" or (.defaultgw == true))
+            and (((.connected // "") == "yes") or ((.link // "") == "up") or (.defaultgw == true))
           ))
-        | (if ($dev != "") and (map(select((.["interface-name"] // "") == $dev or ._id == $dev)) | length) == 1 then
-             map(select((.["interface-name"] // "") == $dev or ._id == $dev))
+        | (if (map(select(.defaultgw == true and (((.connected // "") == "yes") or ((.link // "") == "up")))) | length) == 1 then
+             map(select(.defaultgw == true and (((.connected // "") == "yes") or ((.link // "") == "up"))))
+           elif ($src != "") and (map(select((.address // "") == $src)) | length) == 1 then
+             map(select((.address // "") == $src))
+           elif ($dev != "") and (map(select((.["system-name"] // "") == $dev or (.["interface-name"] // "") == $dev or ._id == $dev)) | length) == 1 then
+             map(select((.["system-name"] // "") == $dev or (.["interface-name"] // "") == $dev or ._id == $dev))
            elif (map(select(.defaultgw == true)) | length) == 1 then
              map(select(.defaultgw == true))
            else
              .
            end)
-        | .[] | ._id
+        | .[] | [ ._id, ((.["interface-name"] // ._id) | tostring) ] | @tsv
     ' "${WORK}/ifaces.json" 2>/dev/null || true)"
 
-    _psg_cnt="$(printf '%s\n' "$_psg_cands" | awk 'NF {c++} END {print c+0}')"
+    _psg_cnt="$(printf '%s\n' "$_psg_rows" | awk 'NF {c++} END {print c+0}')"
     if [ "$_psg_cnt" -eq 1 ]; then
-        printf '%s\n' "$_psg_cands" | awk 'NF {print $1; exit}'
+        _psg_first="$(printf '%s\n' "$_psg_rows" | awk 'NF {print; exit}')"
+        WAN_IFACE_ID="$(printf '%s' "$_psg_first" | awk -F'\t' '{print $1}')"
+        WAN_IFACE_CLI="$(printf '%s' "$_psg_first" | awk -F'\t' '{print $2}')"
+        [ -n "$WAN_IFACE_CLI" ] || WAN_IFACE_CLI="$WAN_IFACE_ID"
+        printf '%s' "$WAN_IFACE_ID"
         return 0
     fi
     return 1
+}
+
+save_ndms_config() {
+    _snc_out="$(ndmc_run 'system configuration save' || true)"
+    if ! ndmc_has_error "$_snc_out" && [ -n "$_snc_out" ]; then
+        return 0
+    fi
+    if rci_post_json "/rci/system/configuration/save" '{}' "${WORK}/save.json" "${WORK}/save.code"; then
+        return 0
+    fi
+    return 1
+}
+
+remove_ndms_policy() {
+    _rnp_id="$1"
+    _rnp_out="$(ndmc_run "no ip policy ${_rnp_id}" || true)"
+    if ! ndmc_has_error "$_rnp_out"; then
+        return 0
+    fi
+    _rnp_json="$(jq -nc --arg id "$_rnp_id" '{ip:{policy:{($id):{no:true}}}}')"
+    rci_post_json "/rci/" "$_rnp_json" "${WORK}/delpol.json" "${WORK}/delpol.code" || true
+}
+
+apply_policy_permit_wan() {
+    _apw_id="$1"
+    _apw_wan_id="$2"
+    _apw_wan_cli="${3:-$2}"
+
+    _apw_out="$(ndmc_run "ip policy ${_apw_id} permit global ${_apw_wan_id}" || true)"
+    if ! ndmc_has_error "$_apw_out"; then
+        return 0
+    fi
+    if [ "$_apw_wan_cli" != "$_apw_wan_id" ]; then
+        _apw_out2="$(ndmc_run "ip policy ${_apw_id} permit global ${_apw_wan_cli}" || true)"
+        if ! ndmc_has_error "$_apw_out2"; then
+            return 0
+        fi
+    fi
+    _apw_json="$(jq -nc --arg id "$_apw_id" --arg iface "$_apw_wan_id" \
+        '{ip:{policy:{($id):{permit:[{interface:$iface,enabled:true}]}}}}')"
+    rci_post_json "/rci/" "$_apw_json" "${WORK}/perm.json" "${WORK}/perm.code"
+}
+
+create_ndms_policy_with_wan() {
+    _cnp_id="$1"
+    _cnp_desc="$2"
+    _cnp_wan_id="$3"
+    _cnp_wan_cli="${4:-$3}"
+
+    _cnp_c1="$(ndmc_run "ip policy ${_cnp_id}" || true)"
+    _cnp_c2="$(ndmc_run "ip policy ${_cnp_id} description ${_cnp_desc}" || true)"
+    if ! ndmc_has_error "$_cnp_c1" && ! ndmc_has_error "$_cnp_c2" && apply_policy_permit_wan "$_cnp_id" "$_cnp_wan_id" "$_cnp_wan_cli"; then
+        return 0
+    fi
+
+    # Fallback: atomic RCI HTTP POST /rci/ (works on NDMS 4.x/5.x even if ndmc CLI submode/session differs)
+    _cnp_json="$(jq -nc --arg id "$_cnp_id" --arg desc "$_cnp_desc" --arg iface "$_cnp_wan_id" \
+        '{ip:{policy:{($id):{description:$desc,permit:[{interface:$iface,enabled:true}]}}}}')"
+    rci_post_json "/rci/" "$_cnp_json" "${WORK}/mkpol.json" "${WORK}/mkpol.code"
 }
 
 bind_caller_mac_to_policy() {
@@ -2283,10 +2432,12 @@ bind_caller_mac_to_policy() {
          else [] end)
         | map(select(.ip == $ip))
         | .[0] // empty
-        | [ (.mac // ""), (.policy // "") ] | @tsv
+        | [ (.mac // ""), (.policy // ""), (if .registered == false then "false" else "true" end), (.name // .hostname // "") ] | @tsv
     ' "${WORK}/hotspot.json" 2>/dev/null || true)"
     _bcm_mac="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $1}')"
     _bcm_cur="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $2}')"
+    _bcm_reg="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $3}')"
+    _bcm_name="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $4}')"
 
     # Fallback for IPv6 callers (or multi-homed LAN clients): resolve MAC via ip neigh and match case-insensitively
     if [ -z "$_bcm_mac" ]; then
@@ -2303,10 +2454,12 @@ bind_caller_mac_to_policy() {
                      else [] end)
                     | map(select(((.mac // "") | ascii_downcase) == ($mac | ascii_downcase)))
                     | .[0] // empty
-                    | [ (.mac // ""), (.policy // "") ] | @tsv
+                    | [ (.mac // ""), (.policy // ""), (if .registered == false then "false" else "true" end), (.name // .hostname // "") ] | @tsv
                 ' "${WORK}/hotspot.json" 2>/dev/null || true)"
                 _bcm_mac="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $1}')"
                 _bcm_cur="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $2}')"
+                _bcm_reg="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $3}')"
+                _bcm_name="$(printf '%s' "$_bcm_row" | awk -F'\t' '{print $4}')"
                 ;;
         esac
     fi
@@ -2325,20 +2478,52 @@ bind_caller_mac_to_policy() {
         return 0
     fi
 
+    # If host is not registered in Keenetic/Netcraze yet, register it cleanly first
+    if [ "$_bcm_reg" = "false" ]; then
+        _bcm_safe_name="$(printf '%s' "$_bcm_name" | tr -cd 'A-Za-z0-9_-' | cut -c1-32)"
+        [ -n "$_bcm_safe_name" ] || _bcm_safe_name="aegis-$(printf '%s' "$_bcm_mac" | tr -d ':' | cut -c7-12)"
+        _bcm_reg_out="$(ndmc_run "known host ${_bcm_safe_name} ${_bcm_mac}" || true)"
+        if ndmc_has_error "$_bcm_reg_out"; then
+            _bcm_reg_json="$(jq -nc --arg name "$_bcm_safe_name" --arg mac "$_bcm_mac" \
+                '{known:{host:{name:$name,mac:$mac}}}')"
+            rci_post_json "/rci/" "$_bcm_reg_json" "${WORK}/reghost.json" "${WORK}/reghost.code" || true
+        fi
+        ndmc_run "ip hotspot host ${_bcm_mac} permit" >/dev/null 2>&1 || true
+    fi
+
+    _bcm_bound_cmd=0
     _bcm_out="$(ndmc_run "ip hotspot host ${_bcm_mac} policy ${POLICY_ID}" || true)"
-    if ndmc_has_error "$_bcm_out"; then
-        log_warn "Роутер не поддержал CLI-привязку хоста ${_bcm_mac} — политика ${POLICY_NAME} активна, перетащите устройство в веб-интерфейсе."
+    if ! ndmc_has_error "$_bcm_out"; then
+        _bcm_bound_cmd=1
+    else
+        _bcm_bind_json="$(jq -nc --arg mac "$_bcm_mac" --arg pid "$POLICY_ID" \
+            '{mac:$mac,permit:true,policy:$pid}')"
+        if rci_post_json "/rci/ip/hotspot/host" "$_bcm_bind_json" "${WORK}/bindhost.json" "${WORK}/bindhost.code"; then
+            _bcm_bound_cmd=1
+        fi
+    fi
+
+    if [ "$_bcm_bound_cmd" -ne 1 ]; then
+        log_warn "Роутер не поддержал привязку хоста ${_bcm_mac} — политика ${POLICY_NAME} активна, перетащите устройство в веб-интерфейсе."
         return 1
     fi
 
-    rci_get "/rci/show/ip/hotspot" "${WORK}/hotspot2.json" "${WORK}/hotspot2.code"
-    _bcm_chk="$(jq -r --arg mac "$_bcm_mac" '
-        (if type == "object" and (.host | type == "array") then .host
-         elif type == "array" then .
-         else [] end)
-        | map(select(((.mac // "") | ascii_downcase) == ($mac | ascii_downcase)))
-        | .[0].policy // empty
-    ' "${WORK}/hotspot2.json" 2>/dev/null || true)"
+    # Confirm binding in /rci/show/ip/hotspot (up to 3 attempts)
+    _bcm_try=1
+    _bcm_chk=""
+    while [ "$_bcm_try" -le 3 ]; do
+        rci_get "/rci/show/ip/hotspot" "${WORK}/hotspot2.json" "${WORK}/hotspot2.code"
+        _bcm_chk="$(jq -r --arg mac "$_bcm_mac" '
+            (if type == "object" and (.host | type == "array") then .host
+             elif type == "array" then .
+             else [] end)
+            | map(select(((.mac // "") | ascii_downcase) == ($mac | ascii_downcase)))
+            | .[0].policy // empty
+        ' "${WORK}/hotspot2.json" 2>/dev/null || true)"
+        [ "$_bcm_chk" = "$POLICY_ID" ] && break
+        [ "$_bcm_try" -lt 3 ] && sleep 1
+        _bcm_try=$((_bcm_try + 1))
+    done
 
     if [ "$_bcm_chk" = "$POLICY_ID" ]; then
         POLICY_MUTATED=1
@@ -2370,14 +2555,27 @@ ensure_policy_guard() {
     fi
 
     if find_xkeen_policy; then
+        _epg_has_def=0
         if [ -n "$POLICY_MARK" ] && policy_has_live_default_route "$POLICY_TABLE"; then
+            _epg_has_def=1
+        elif [ "$BUNDLE_SCOPE" = "device" ]; then
+            # Existing xkeen policy without active WAN route: try safe repair with unambiguous global WAN
+            if probe_single_global_wan >/dev/null; then
+                log_info "Политика ${POLICY_NAME} (${POLICY_ID}) без маршрута — подключаю активный WAN ${WAN_IFACE_ID} (${WAN_IFACE_CLI})..."
+                if apply_policy_permit_wan "$POLICY_ID" "$WAN_IFACE_ID" "$WAN_IFACE_CLI" && wait_for_policy_default_route 5; then
+                    POLICY_MUTATED=1
+                    _epg_has_def=1
+                fi
+            fi
+        fi
+
+        if [ "$_epg_has_def" -eq 1 ]; then
             log_ok "Политика ${POLICY_NAME} (${POLICY_ID}, таблица ${POLICY_TABLE}) имеет рабочий маршрут по умолчанию."
             if [ "$BUNDLE_SCOPE" = "device" ]; then
                 _epg_brc=0
                 bind_caller_mac_to_policy || _epg_brc=$?
                 if [ "$POLICY_MUTATED" -eq 1 ]; then
-                    _epg_sv="$(ndmc_run 'system configuration save' || true)"
-                    ndmc_has_error "$_epg_sv" && log_warn "Не удалось сохранить конфигурацию NDMS во флеш."
+                    save_ndms_config || log_warn "Не удалось сохранить конфигурацию NDMS во флеш."
                 fi
                 if [ "$_epg_brc" -ne 0 ]; then
                     if [ "$TWO_PHASE" -eq 1 ] || [ "$WAIT_STDIN_VERDICT" -eq 1 ]; then
@@ -2410,8 +2608,7 @@ ensure_policy_guard() {
     fi
 
     # scope=device: attempt safe auto-creation with mandatory live default-route check
-    _epg_wan="$(probe_single_global_wan || true)"
-    if [ -z "$_epg_wan" ]; then
+    if ! probe_single_global_wan >/dev/null; then
         log_warn "Не удалось однозначно определить единственный WAN-интерфейс — создайте политику ${POLICY_NAME} вручную в веб-интерфейсе."
         if [ "$MODE" = "guided" ]; then
             printf 'Создайте политику «%s» с провайдером и 1 тестовым устройством в веб-интерфейсе и нажмите Enter (или введите ALL для всех устройств): ' "$POLICY_NAME" >&2
@@ -2432,20 +2629,16 @@ ensure_policy_guard() {
         return 20
     fi
 
-    log_info "Создание политики ${_epg_new_id} (${POLICY_NAME}) через WAN ${_epg_wan}..."
-    _epg_c1="$(ndmc_run "ip policy ${_epg_new_id}" || true)"
-    _epg_c2="$(ndmc_run "ip policy ${_epg_new_id} description ${POLICY_NAME}" || true)"
-    _epg_c3="$(ndmc_run "ip policy ${_epg_new_id} permit global ${_epg_wan}" || true)"
-
-    if ndmc_has_error "$_epg_c1" || ndmc_has_error "$_epg_c2" || ndmc_has_error "$_epg_c3"; then
-        ndmc_run "no ip policy ${_epg_new_id}" >/dev/null 2>&1 || true
+    log_info "Создание политики ${_epg_new_id} (${POLICY_NAME}) через WAN ${WAN_IFACE_ID} (${WAN_IFACE_CLI})..."
+    if ! create_ndms_policy_with_wan "$_epg_new_id" "$POLICY_NAME" "$WAN_IFACE_ID" "$WAN_IFACE_CLI"; then
+        remove_ndms_policy "$_epg_new_id"
         log_warn "Команды создания политики ${_epg_new_id} вернули ошибку — политика удалена, XKeen не запущен."
         return 20
     fi
 
     # Blackhole guard: MUST confirm live default route in policy table BEFORE binding MAC or starting XKeen!
-    if ! find_xkeen_policy || [ -z "$POLICY_MARK" ] || ! policy_has_live_default_route "$POLICY_TABLE"; then
-        ndmc_run "no ip policy ${_epg_new_id}" >/dev/null 2>&1 || true
+    if ! wait_for_policy_default_route 5; then
+        remove_ndms_policy "$_epg_new_id"
         log_fail "Защита от blackhole: у политики ${_epg_new_id} нет рабочего маршрута по умолчанию — политика удалена, XKeen не запущен."
         return 20
     fi
@@ -2456,8 +2649,7 @@ ensure_policy_guard() {
     _epg_brc=0
     bind_caller_mac_to_policy || _epg_brc=$?
 
-    _epg_save="$(ndmc_run 'system configuration save' || true)"
-    if ndmc_has_error "$_epg_save"; then
+    if ! save_ndms_config; then
         log_warn "system configuration save вернул предупреждение — проверьте сохранение политики в веб-интерфейсе."
     fi
     if [ "$_epg_brc" -ne 0 ]; then
@@ -2825,8 +3017,14 @@ run_stage1() {
     install_xkeen_and_xray_if_needed
 
     # Staged .dat SHA-256 + clean $STAGE_CFG + xray -test + 5s loopback SOCKS5 probe
+    PROBE_WAN_IP=""
     stage_dat_and_configs
     probe_vless_key_loopback
+    # Measure router's direct WAN IPv4 (unaffected by LAN Policy0/XKeen) so dual-stack/rotating VPS re-runs verify cleanly
+    if curl --noproxy '*' -4 -fsSL --connect-timeout 3 --max-time 5 https://ipv4.icanhazip.com \
+        > "${WORK}/wan_ip.out" 2>/dev/null && [ -s "${WORK}/wan_ip.out" ]; then
+        PROBE_WAN_IP="$(extract_ipv4_from_probe "${WORK}/wan_ip.out")"
+    fi
 
     # Optional geoipset disable via xkeen -dgips (NEVER -dgi!)
     if [ "$HAS_GEOIPSET" -eq 1 ]; then
@@ -2955,12 +3153,14 @@ fi
 if [ "$TWO_PHASE" -eq 1 ] && [ "$STAGE1" -eq 1 ]; then
     # Hand off armed canary + running XKeen to caller's Phase-2 (--commit / --abort)
     CANARY_HANDOFF=1
+    [ -n "$PROBE_WAN_IP" ] && printf '__AEGIS_WAN_IP__=%s\n' "$PROBE_WAN_IP"
     [ -n "$PROBE_VPN_IP" ] && printf '__AEGIS_VPN_IP__=%s\n' "$PROBE_VPN_IP"
     printf '__AEGIS_STAGE1_OK__\n'
     exit 0
 fi
 
 if [ "$WAIT_STDIN_VERDICT" -eq 1 ]; then
+    [ -n "$PROBE_WAN_IP" ] && printf '__AEGIS_WAN_IP__=%s\n' "$PROBE_WAN_IP"
     [ -n "$PROBE_VPN_IP" ] && printf '__AEGIS_VPN_IP__=%s\n' "$PROBE_VPN_IP"
     printf '__AEGIS_STAGE1_OK__\n'
     _verdict_file="${WORK}/verdict.line"
