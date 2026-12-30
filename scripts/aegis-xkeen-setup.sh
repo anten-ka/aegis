@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aegis One-Shot XKeen (Xray) setup script for Keenetic / Netcraze (Entware/OPKG).
+# Aegis One-Shot XKeen (Xray / Mihomo) setup script for Keenetic / Netcraze (Entware/OPKG).
 # Strict POSIX /bin/sh (BusyBox ash compatible, zero bashisms).
 set -eu
 umask 077
@@ -26,6 +26,7 @@ AEGIS_SKIP_UID_CHECK="${AEGIS_SKIP_UID_CHECK:-0}"
 AEGIS_SKIP_KEY_PROBE="${AEGIS_SKIP_KEY_PROBE:-0}"
 AEGIS_XKEEN_RELEASE_API="${AEGIS_XKEEN_RELEASE_API:-https://api.github.com/repos/jameszeroX/XKeen/releases/latest}"
 AEGIS_XRAY_RELEASE_API="${AEGIS_XRAY_RELEASE_API:-https://api.github.com/repos/XTLS/Xray-core/releases/latest}"
+AEGIS_MIHOMO_RELEASE_API="${AEGIS_MIHOMO_RELEASE_API:-https://api.github.com/repos/MetaCubeX/mihomo/releases/latest}"
 
 # Append Entware & system sbin dirs at the end of PATH so sandbox mocks stay first
 PATH="${PATH}:${AEGIS_OPT}/bin:${AEGIS_OPT}/sbin:/usr/sbin:/sbin"
@@ -42,15 +43,25 @@ CANARY_PID_FILE="${AEGIS_TMP}/.aegis-canary.pid"
 
 LOCK_HELD=0
 WORK_CREATED=0
+PC_BOOT_TMP=""
 STTY_ECHO_OFF=0
 CANARY_ARMED_BY_US=0
 CANARY_HANDOFF=0
+CONFIGS_SWAPPED=0
+CONFIGS_EVER_SWAPPED=0
+PRERUN_SNAPSHOT_TAKEN=0
 CLEANUP_DONE=0
 PROBE_XRAY_PID=""
 PROBE_VPN_IP=""
 RLT_CHILD_PID=""
+RESOLVED_RELEASE_TAG=""
+STAGE_DAT=""
+STAGE_CFG=""
+STAGE_MIHOMO=""
 PRERUN_WAS_INSTALLED="false"
 PRERUN_HAD_XKEEN_JSON="false"
+PRERUN_PREV_CORE="xray"
+PRERUN_HAD_MIHOMO_CFG="false"
 
 MODE="lazy"
 ACTION="run"
@@ -59,8 +70,24 @@ STAGE1=0
 WAIT_STDIN_VERDICT=0
 BUNDLE_PATH=""
 
+PC_BOOTSTRAP_OPKG=0
+PC_HOST=""
+PC_PORT="222"
+PC_DISK=""
+PC_FORCE_INSTALL=0
+NDM_BASE=""
+NDM_TLS_OPT=""
+NDM_LOGIN=""
+NDM_PASS=""
+PC_ARCH=""
+PC_MODEL=""
+PC_RELEASE=""
+PC_COMPS=""
+PC_MISSING_COMPS=""
+
 BUNDLE_PARSED=0
 BUNDLE_FMT=""
+BUNDLE_CORE="xray"
 BUNDLE_SCOPE="device"
 BUNDLE_INBOUND="hybrid"
 BUNDLE_AUTO_UPDATE="true"
@@ -107,6 +134,8 @@ usage() {
   --commit [--bundle <файл>]                    Снять предохранитель и завершить настройку
   --abort                                       Снять предохранитель и выполнить откат
   --skip-key-probe                              Пропустить локальный тест VPN-ключа
+  --pc-bootstrap-opkg --host <H> --port <P> [--disk <DISK>] [--force-opkg-install]
+                                                Запуск/установка Entware (OPKG) с ПК через веб-API роутера
 EOF
 }
 
@@ -130,12 +159,12 @@ stop_xkeen_sync() {
     elif [ -x "${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
         "${AEGIS_OPT}/etc/init.d/S05xkeen" stop </dev/null >/dev/null 2>&1 || true
     fi
-    if pidof xray >/dev/null 2>&1 || [ -s "${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ]; then
+    if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ]; then
         rm -f "${AEGIS_TMP}/.xkeen/ready" "${AEGIS_OPT}/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh" 2>/dev/null || true
         if [ -e "${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ]; then
             : > "${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" 2>/dev/null || true
         fi
-        killall -9 xray >/dev/null 2>&1 || true
+        killall -9 xray mihomo >/dev/null 2>&1 || true
         if [ -x "${AEGIS_OPT}/sbin/xkeen" ]; then
             XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -stop </dev/null >/dev/null 2>&1 || true
         fi
@@ -189,6 +218,7 @@ cleanup_exit() {
 
     if [ -n "$PROBE_XRAY_PID" ]; then
         kill "$PROBE_XRAY_PID" 2>/dev/null || true
+        kill -9 "$PROBE_XRAY_PID" 2>/dev/null || true
         wait "$PROBE_XRAY_PID" 2>/dev/null || true
         PROBE_XRAY_PID=""
     fi
@@ -200,18 +230,27 @@ cleanup_exit() {
         RLT_CHILD_PID=""
     fi
 
-    if [ "$CANARY_ARMED_BY_US" -eq 1 ] && [ "$CANARY_HANDOFF" -eq 0 ]; then
+    if { [ "$CANARY_ARMED_BY_US" -eq 1 ] || [ "$CONFIGS_SWAPPED" -eq 1 ]; } && [ "$CANARY_HANDOFF" -eq 0 ]; then
         disarm_canary
+        CONFIGS_SWAPPED=0
         scrub_tree "$STATE_DIR"
         if [ -x "${AEGIS_OPT}/bin/aegis-xkeen-rollback" ]; then
             "${AEGIS_OPT}/bin/aegis-xkeen-rollback" >/dev/null 2>&1 || stop_xkeen_sync
         else
             stop_xkeen_sync
         fi
+    elif [ "$PRERUN_SNAPSHOT_TAKEN" -eq 1 ] && [ "$PRERUN_HAD_MIHOMO_CFG" = "false" ] \
+         && [ "$CONFIGS_EVER_SWAPPED" -eq 0 ] && [ "$_ce_rc" -ne 0 ]; then
+        rm -f "${AEGIS_OPT}/etc/mihomo/config.yaml" 2>/dev/null || true
     fi
 
     if [ "$WORK_CREATED" -eq 1 ]; then
         scrub_tree "$WORK"
+    fi
+
+    if [ -n "$PC_BOOT_TMP" ] && [ -d "$PC_BOOT_TMP" ]; then
+        scrub_tree "$PC_BOOT_TMP"
+        PC_BOOT_TMP=""
     fi
 
     if [ "$LOCK_HELD" -eq 1 ]; then
@@ -468,7 +507,7 @@ curl_fetch_tls() {
             curl -fsSL --proto '=https' --tlsv1.2 --connect-timeout 20 --max-time 300 --retry 2 \
                 -o "$_cft_out" "$_cft_url"
             ;;
-        http://127.0.0.1:*)
+        http://127.0.0.1:*|http://127.0.0.1/*)
             curl --noproxy '*' -fsSL --connect-timeout 10 --max-time 60 \
                 -o "$_cft_out" "$_cft_url"
             ;;
@@ -601,6 +640,12 @@ decode_and_validate_bundle() {
     jq -e 'type == "object" and (.files | type == "object")' "$_dvb_json" >/dev/null 2>&1 \
         || die "Повреждённый JSON пакета Aegis."
 
+    _dvb_core="$(jq -r 'if has("core") and .core != null then (.core | tostring) else "xray" end' "$_dvb_json")"
+    case "$_dvb_core" in
+        xray|mihomo) BUNDLE_CORE="$_dvb_core" ;;
+        *) die "Неподдерживаемое ядро в пакете Aegis: ${_dvb_core} (допустимы xray или mihomo)." ;;
+    esac
+
     # Strictly whitelist filenames in .files (reject any path traversal or unknown file)
     _dvb_fdir="${WORK}/bundle_files"
     mkdir -p "$_dvb_fdir"
@@ -613,16 +658,28 @@ decode_and_validate_bundle() {
             */*|*..*)
                 die "Недопустимое имя файла в пакете: ${_dvb_fn}"
                 ;;
-            00_observatory.json|02_dns.json|03_inbounds.json|04_outbounds.json|05_routing.json|xkeen.json|aegis-xkeen-update.sh)
-                ;;
-            *)
-                die "Неизвестный файл в пакете Aegis (отклонён): ${_dvb_fn}"
-                ;;
         esac
+        if [ "$BUNDLE_CORE" = "mihomo" ]; then
+            case "$_dvb_fn" in
+                config.yaml|xkeen.json|aegis-xkeen-update.sh)
+                    ;;
+                *)
+                    die "Неизвестный файл в пакете Aegis (mihomo, отклонён): ${_dvb_fn}"
+                    ;;
+            esac
+        else
+            case "$_dvb_fn" in
+                00_observatory.json|02_dns.json|03_inbounds.json|04_outbounds.json|05_routing.json|xkeen.json|aegis-xkeen-update.sh)
+                    ;;
+                *)
+                    die "Неизвестный файл в пакете Aegis (отклонён): ${_dvb_fn}"
+                    ;;
+            esac
+        fi
         jq -er --arg k "$_dvb_fn" '.files[$k] | strings' "$_dvb_json" > "${_dvb_fdir}/${_dvb_fn}" \
             || die "Содержимое файла ${_dvb_fn} в пакете должно быть строкой."
         case "$_dvb_fn" in
-            04_outbounds.json|xkeen.json) chmod 600 "${_dvb_fdir}/${_dvb_fn}" ;;
+            04_outbounds.json|xkeen.json|config.yaml) chmod 600 "${_dvb_fdir}/${_dvb_fn}" ;;
             *.json) chmod 644 "${_dvb_fdir}/${_dvb_fn}" ;;
             aegis-xkeen-update.sh) chmod 700 "${_dvb_fdir}/${_dvb_fn}" ;;
         esac
@@ -633,6 +690,10 @@ decode_and_validate_bundle() {
                 ;;
         esac
     done < "$_dvb_keys"
+
+    if [ "$BUNDLE_CORE" = "mihomo" ] && [ ! -s "${_dvb_fdir}/config.yaml" ]; then
+        die "В пакете Mihomo отсутствует или пуст файл config.yaml."
+    fi
 
     _dvb_scope="$(jq -r '.scope // "device"' "$_dvb_json")"
     case "$_dvb_scope" in
@@ -668,7 +729,7 @@ decode_and_validate_bundle() {
     fi
 
     BUNDLE_PARSED=1
-    log_ok "Пакет Aegis проверен (SHA-256 OK, режим: ${BUNDLE_INBOUND}, охват: ${BUNDLE_SCOPE})."
+    log_ok "Пакет Aegis проверен (SHA-256 OK, ядро: ${BUNDLE_CORE}, режим: ${BUNDLE_INBOUND}, охват: ${BUNDLE_SCOPE})."
 }
 
 # ---------------------------------------------------------------------------
@@ -909,6 +970,7 @@ preflight_checks_1_to_6() {
     _p3_arch="$(uname -m 2>/dev/null || printf 'unknown')"
     _p3_opkg_arch=""
     if [ -x "${AEGIS_OPT}/bin/opkg" ]; then
+        wait_for_entware_ready
         _p3_opkg_arch="$("${AEGIS_OPT}/bin/opkg" print-architecture 2>/dev/null | awk '{print $2}' | tr '\n' ' ' || true)"
     fi
     case "$_p3_arch" in
@@ -1036,8 +1098,8 @@ preflight_checks_7_to_9() {
     check_required_module "xt_multiport" "warn" || true
     check_required_module "xt_dscp" "warn" || true
 
-    # (8) Ports: hybrid never touches 443; tproxy requires SSL port != 443; check 1181/1191
-    if [ "$BUNDLE_INBOUND" = "tproxy" ]; then
+    # (8) Ports: hybrid never touches 443; tproxy requires SSL port != 443; check core ports
+    if [ "$BUNDLE_CORE" = "xray" ] && [ "$BUNDLE_INBOUND" = "tproxy" ]; then
         _p8_ssl_port=443
         if command -v curl >/dev/null 2>&1; then
             rci_get "/rci/ip/http/ssl" "${WORK}/rci_ssl.json" "${WORK}/rci_ssl.code"
@@ -1053,7 +1115,7 @@ preflight_checks_7_to_9() {
             log_ok "Режим TProxy: HTTPS-порт роутера (${_p8_ssl_port}) не конфликтует с 443."
         fi
     else
-        log_ok "Режим ${BUNDLE_INBOUND}: порт 443 админки роутера не затрагивается."
+        log_ok "Режим ${BUNDLE_INBOUND} (${BUNDLE_CORE}): порт 443 админки роутера не затрагивается."
     fi
 
     _p8_listeners=""
@@ -1062,17 +1124,42 @@ preflight_checks_7_to_9() {
     elif command -v netstat >/dev/null 2>&1; then
         _p8_listeners="$(netstat -lntup 2>/dev/null || true)"
     fi
+    if [ "$BUNDLE_CORE" = "mihomo" ]; then
+        _p8_ports="1181 1182"
+        if [ -s "${WORK}/bundle_files/config.yaml" ]; then
+            _p8_extra="$(awk '
+                BEGIN { sq = sprintf("%c", 39) }
+                {
+                    line = $0
+                    sub(/\r$/, "", line)
+                    sub(/#.*$/, "", line)
+                    gsub("\"", "", line)
+                    gsub(sq, "", line)
+                    if (line ~ /^[[:space:]]*(mixed-port|port|socks-port)[[:space:]]*:[[:space:]]*7890[[:space:]]*$/) p7890 = 1
+                    if (line ~ /^[[:space:]]*listen[[:space:]]*:[[:space:]]*[^[:space:]]*:1053[[:space:]]*$/) p1053 = 1
+                }
+                END {
+                    if (p7890) printf " 7890"
+                    if (p1053) printf " 1053"
+                }
+            ' "${WORK}/bundle_files/config.yaml")"
+            _p8_ports="${_p8_ports}${_p8_extra}"
+        fi
+    else
+        _p8_ports="1181 1191"
+    fi
     _p8_bad=0
-    for _p8_port in 1181 1191; do
-        _p8_hit="$(printf '%s\n' "$_p8_listeners" | grep -E "[:.]${_p8_port}([[:space:]]|$)" | grep -vi 'xray' || true)"
+    # shellcheck disable=SC2086
+    for _p8_port in $_p8_ports; do
+        _p8_hit="$(printf '%s\n' "$_p8_listeners" | grep -E "[:.]${_p8_port}([[:space:]]|$)" | grep -viE 'xray|mihomo' || true)"
         if [ -n "$_p8_hit" ]; then
-            log_fail "Порт ${_p8_port} занят другим процессом (не xray): ${_p8_hit}"
+            log_fail "Порт ${_p8_port} занят другим процессом (не xray/mihomo): ${_p8_hit}"
             PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
             _p8_bad=1
         fi
     done
     if [ "$_p8_bad" -eq 0 ]; then
-        log_ok "Порты 1181 и 1191 свободны или принадлежат xray."
+        log_ok "Порты (${_p8_ports}) свободны или принадлежат xray/mihomo."
     fi
 
     # (9) Existing state: *_bak.json, geoipset (ru_exclude_ipv*.lst), xkeen.json perms
@@ -1102,7 +1189,32 @@ preflight_checks_7_to_9() {
     fi
 }
 
+wait_for_entware_ready() {
+    _wer_max="${AEGIS_OPKG_LOCK_WAIT:-30}"
+    case "$_wer_max" in
+        *[!0-9]*|"") _wer_max=30 ;;
+    esac
+    _wer_doinst="${AEGIS_OPT}/etc/init.d/doinstall"
+    _wer_lock="${AEGIS_OPT}/var/lock/opkg.lock"
+    if [ ! -e "$_wer_doinst" ] && [ ! -e "$_wer_lock" ]; then
+        return 0
+    fi
+    log_info "Entware завершает инициализацию (doinstall/opkg.lock) — ожидаю освобождения (до ${_wer_max}с)..."
+    _wer_el=0
+    while [ -e "$_wer_doinst" ] || [ -e "$_wer_lock" ]; do
+        if [ "$_wer_el" -ge "$_wer_max" ]; then
+            log_warn "Таймаут ожидания освобождения Entware (${_wer_max}с) — продолжаю."
+            return 0
+        fi
+        sleep 1
+        _wer_el=$((_wer_el + 1))
+    done
+    log_ok "Entware готов (doinstall/opkg.lock освобождены)."
+    return 0
+}
+
 install_missing_opkg_pkgs() {
+    wait_for_entware_ready
     [ -n "$MISSING_OPKG_PKGS" ] || return 0
     log_info "Установка недостающих пакетов Entware: ${MISSING_OPKG_PKGS}..."
     "${AEGIS_OPT}/bin/opkg" update </dev/null || die "Не удалось выполнить opkg update."
@@ -1143,15 +1255,22 @@ ensure_xkeen_json_token() {
     fi
 }
 
-install_xkeen_and_xray_if_needed() {
-    if [ -x "${AEGIS_OPT}/sbin/xkeen" ] && [ -x "${AEGIS_OPT}/sbin/xray" ] \
-       && "${AEGIS_OPT}/sbin/xray" version >/dev/null 2>&1; then
-        log_ok "XKeen и Xray уже установлены — повторная установка не требуется."
-        ensure_xkeen_json_token
-        return 0
-    fi
+resolve_stable_release_tag() {
+    _rsrt_api="$1"
+    _rsrt_label="$2"
+    _rsrt_file="${WORK}/rel_${_rsrt_label}.json"
+    RESOLVED_RELEASE_TAG=""
+    curl_fetch_tls "$_rsrt_api" "$_rsrt_file" \
+        || die "Не удалось получить стабильную версию ${_rsrt_label} (${_rsrt_api}) — возможно, лимит GitHub API; непроверенный тег не устанавливается."
+    jq -e . "$_rsrt_file" >/dev/null 2>&1 \
+        || die "Невалидный ответ API релиза ${_rsrt_label} (${_rsrt_api})."
+    _rsrt_tag="$(jq -r '.tag_name // empty' "$_rsrt_file" 2>/dev/null || true)"
+    printf '%s\n' "$_rsrt_tag" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$' \
+        || die "Некорректный тег стабильного релиза ${_rsrt_label}: ${_rsrt_tag}"
+    RESOLVED_RELEASE_TAG="$_rsrt_tag"
+}
 
-    log_info "Установка XKeen и стабильного Xray (без install.sh и сторонних зеркал)..."
+unpack_verified_xkeen_archive() {
     _ix_rel="${WORK}/xkeen_rel.json"
     curl_fetch_tls "$AEGIS_XKEEN_RELEASE_API" "$_ix_rel" \
         || die "Не удалось получить релиз XKeen (${AEGIS_XKEEN_RELEASE_API})."
@@ -1203,6 +1322,7 @@ install_xkeen_and_xray_if_needed() {
     [ "$_ix_got_sha" = "$_ix_want_sha" ] || die "SHA-256 архива xkeen.tar.gz не совпал — установка прервана."
 
     _ix_unp="${WORK}/xkeen_unpack"
+    rm -rf "$_ix_unp"
     mkdir -p "$_ix_unp"
     tar -xzf "$_ix_tar" -C "$_ix_unp" || die "Не удалось распаковать xkeen.tar.gz."
 
@@ -1220,26 +1340,89 @@ install_xkeen_and_xray_if_needed() {
     cp "$_ix_bin" "${AEGIS_OPT}/sbin/xkeen.new"
     chmod 755 "${AEGIS_OPT}/sbin/xkeen.new"
     mv -f "${AEGIS_OPT}/sbin/xkeen.new" "${AEGIS_OPT}/sbin/xkeen"
+}
 
-    # Resolve latest stable Xray release tag (vX.Y.Z, never pre-release)
-    _ix_xrel="${WORK}/xray_rel.json"
-    curl_fetch_tls "$AEGIS_XRAY_RELEASE_API" "$_ix_xrel" \
-        || die "Не удалось получить стабильную версию Xray (${AEGIS_XRAY_RELEASE_API})."
-    _ix_xtag="$(jq -r '.tag_name // empty' "$_ix_xrel" 2>/dev/null || true)"
-    printf '%s\n' "$_ix_xtag" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+$' \
-        || die "Некорректный тег стабильного релиза Xray: ${_ix_xtag}"
-
-    ensure_xkeen_json_token
-
-    XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -i auto \
-        cores=xray xray="$_ix_xtag" geo=off geoipset=off cron=off autostart=off </dev/null \
-        || die "xkeen -i auto завершился с ошибкой."
-
-    if [ ! -x "${AEGIS_OPT}/sbin/xray" ] || ! "${AEGIS_OPT}/sbin/xray" version >/dev/null 2>&1; then
-        die "После установки Xray неработоспособен."
+install_xkeen_and_core_if_needed() {
+    if [ "$BUNDLE_CORE" = "mihomo" ]; then
+        if [ ! -x "${AEGIS_OPT}/sbin/xkeen" ] || [ ! -f "${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
+            log_info "Установка XKeen и стабильного Mihomo (без install.sh и сторонних зеркал)..."
+            unpack_verified_xkeen_archive
+            resolve_stable_release_tag "$AEGIS_MIHOMO_RELEASE_API" "mihomo"
+            _ix_mtag="$RESOLVED_RELEASE_TAG"
+            ensure_xkeen_json_token
+            XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -i auto \
+                cores=mihomo mihomo="$_ix_mtag" geo=off geoipset=off cron=off autostart=off </dev/null \
+                || die "xkeen -i auto (mihomo) завершился с ошибкой."
+            if [ ! -x "${AEGIS_OPT}/sbin/yq" ] || ! "${AEGIS_OPT}/sbin/yq" --version >/dev/null 2>&1; then
+                XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -uy </dev/null \
+                    || die "Не удалось установить yq через xkeen -uy."
+            fi
+            if [ ! -x "${AEGIS_OPT}/sbin/mihomo" ] || ! "${AEGIS_OPT}/sbin/mihomo" -v >/dev/null 2>&1; then
+                die "После установки Mihomo неработоспособен."
+            fi
+            if [ ! -x "${AEGIS_OPT}/sbin/yq" ] || ! "${AEGIS_OPT}/sbin/yq" --version >/dev/null 2>&1; then
+                die "После установки yq неработоспособен."
+            fi
+            log_ok "XKeen и стабильный Mihomo (${_ix_mtag}) установлены."
+        elif [ ! -x "${AEGIS_OPT}/sbin/mihomo" ] || ! "${AEGIS_OPT}/sbin/mihomo" -v >/dev/null 2>&1 \
+             || [ ! -x "${AEGIS_OPT}/sbin/yq" ] || ! "${AEGIS_OPT}/sbin/yq" --version >/dev/null 2>&1; then
+            ensure_xkeen_json_token
+            _ix_mtag=""
+            if [ ! -x "${AEGIS_OPT}/sbin/mihomo" ] || ! "${AEGIS_OPT}/sbin/mihomo" -v >/dev/null 2>&1; then
+                resolve_stable_release_tag "$AEGIS_MIHOMO_RELEASE_API" "mihomo"
+                _ix_mtag="$RESOLVED_RELEASE_TAG"
+                log_info "Доустановка стабильного Mihomo (${_ix_mtag}) в существующий XKeen (xkeen -um)..."
+                XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -um "$_ix_mtag" </dev/null \
+                    || die "xkeen -um ${_ix_mtag} завершился с ошибкой."
+            fi
+            if [ ! -x "${AEGIS_OPT}/sbin/yq" ] || ! "${AEGIS_OPT}/sbin/yq" --version >/dev/null 2>&1; then
+                log_info "Доустановка yq для Mihomo (xkeen -uy)..."
+                XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -uy </dev/null \
+                    || die "xkeen -uy завершился с ошибкой."
+            fi
+            if [ ! -x "${AEGIS_OPT}/sbin/mihomo" ] || ! "${AEGIS_OPT}/sbin/mihomo" -v >/dev/null 2>&1; then
+                die "После доустановки Mihomo неработоспособен."
+            fi
+            if [ ! -x "${AEGIS_OPT}/sbin/yq" ] || ! "${AEGIS_OPT}/sbin/yq" --version >/dev/null 2>&1; then
+                die "После доустановки yq неработоспособен."
+            fi
+            log_ok "Ядро Mihomo${_ix_mtag:+ (${_ix_mtag})} и yq установлены (переключение S05xkeen после проверки ключа)."
+        else
+            log_ok "XKeen, Mihomo и yq уже установлены — повторная установка не требуется."
+            ensure_xkeen_json_token
+        fi
+        return 0
     fi
 
-    log_ok "XKeen и стабильный Xray (${_ix_xtag}) установлены."
+    # Target core: xray
+    if [ ! -x "${AEGIS_OPT}/sbin/xkeen" ] || [ ! -f "${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
+        log_info "Установка XKeen и стабильного Xray (без install.sh и сторонних зеркал)..."
+        unpack_verified_xkeen_archive
+        resolve_stable_release_tag "$AEGIS_XRAY_RELEASE_API" "xray"
+        _ix_xtag="$RESOLVED_RELEASE_TAG"
+        ensure_xkeen_json_token
+        XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -i auto \
+            cores=xray xray="$_ix_xtag" geo=off geoipset=off cron=off autostart=off </dev/null \
+            || die "xkeen -i auto завершился с ошибкой."
+        if [ ! -x "${AEGIS_OPT}/sbin/xray" ] || ! "${AEGIS_OPT}/sbin/xray" version >/dev/null 2>&1; then
+            die "После установки Xray неработоспособен."
+        fi
+        log_ok "XKeen и стабильный Xray (${_ix_xtag}) установлены."
+    elif [ ! -x "${AEGIS_OPT}/sbin/xray" ] || ! "${AEGIS_OPT}/sbin/xray" version >/dev/null 2>&1; then
+        ensure_xkeen_json_token
+        resolve_stable_release_tag "$AEGIS_XRAY_RELEASE_API" "xray"
+        _ix_xtag="$RESOLVED_RELEASE_TAG"
+        log_info "Доустановка стабильного Xray (${_ix_xtag}) в существующий XKeen (xkeen -ux)..."
+        XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -ux "$_ix_xtag" </dev/null \
+            || die "xkeen -ux ${_ix_xtag} завершился с ошибкой."
+        if [ ! -x "${AEGIS_OPT}/sbin/xray" ] || ! "${AEGIS_OPT}/sbin/xray" version >/dev/null 2>&1; then
+            die "После доустановки Xray неработоспособен."
+        fi
+        log_ok "Ядро Xray (${_ix_xtag}) установлено (переключение S05xkeen после проверки ключа)."
+    else
+        log_ok "XKeen и Xray уже установлены — повторная установка не требуется."
+        ensure_xkeen_json_token
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -1495,7 +1678,9 @@ EOF
             kill -0 "$PROBE_XRAY_PID" 2>/dev/null || break
             : > "${_pvk_dir}/trace.out"
             _pvk_crc=0
-            curl --noproxy '*' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
+            http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+                HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+                curl --noproxy '' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
                 --connect-timeout 5 --max-time 8 https://cloudflare.com/cdn-cgi/trace \
                 > "${_pvk_dir}/trace.out" 2>/dev/null || _pvk_crc=$?
             if [ "$_pvk_crc" -eq 0 ] && [ -s "${_pvk_dir}/trace.out" ]; then
@@ -1509,7 +1694,9 @@ EOF
             fi
             : > "${_pvk_dir}/trace.out"
             _pvk_crc2=0
-            curl --noproxy '*' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
+            http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+                HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+                curl --noproxy '' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
                 --connect-timeout 5 --max-time 8 https://icanhazip.com \
                 > "${_pvk_dir}/trace.out" 2>/dev/null || _pvk_crc2=$?
             if [ "$_pvk_crc2" -eq 0 ] && [ -s "${_pvk_dir}/trace.out" ]; then
@@ -1535,7 +1722,9 @@ EOF
             fi
             _pvk_ip="$(extract_ipv4_from_probe "${_pvk_dir}/trace.out")"
             if [ -z "$_pvk_ip" ]; then
-                if curl --noproxy '*' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
+                if http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+                    HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+                    curl --noproxy '' --socks5-hostname "127.0.0.1:${_pvk_p}" -fsSL \
                     --connect-timeout 4 --max-time 6 https://ipv4.icanhazip.com \
                     > "${_pvk_dir}/ipv4.out" 2>/dev/null && [ -s "${_pvk_dir}/ipv4.out" ]; then
                     _pvk_ip="$(extract_ipv4_from_probe "${_pvk_dir}/ipv4.out")"
@@ -1571,6 +1760,301 @@ EOF
 }
 
 # ---------------------------------------------------------------------------
+# Staged Mihomo config + rule-providers + dry-run (-t) + Loopback SOCKS5 Probe
+# ---------------------------------------------------------------------------
+extract_mihomo_rule_providers() {
+    _emr_cfg="$1"
+    _emr_out="$2"
+    : > "$_emr_out"
+    if [ -x "${AEGIS_OPT}/sbin/yq" ] \
+       && "${AEGIS_OPT}/sbin/yq" eval \
+          '(.["rule-providers"] // {}) | to_entries | .[] | select(.value.type == "http") | ((.value.path // "") + "\t" + (.value.url // ""))' \
+          "$_emr_cfg" > "$_emr_out" 2>/dev/null; then
+        return 0
+    fi
+    # POSIX awk fallback for YAML rule-providers extraction
+    awk '
+        BEGIN { sq = sprintf("%c", 39) }
+        function strip_val(v) {
+            sub(/^[[:space:]]+/, "", v)
+            sub(/[[:space:]]+$/, "", v)
+            if (length(v) >= 2 && substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"") {
+                return substr(v, 2, length(v) - 2)
+            }
+            if (length(v) >= 2 && substr(v, 1, 1) == sq && substr(v, length(v), 1) == sq) {
+                return substr(v, 2, length(v) - 2)
+            }
+            sub(/[[:space:]]+#.*$/, "", v)
+            sub(/[[:space:]]+$/, "", v)
+            return v
+        }
+        function flush_rp() {
+            if (cur_type == "http" && (cur_path != "" || cur_url != "")) {
+                printf "%s\t%s\n", cur_path, cur_url
+            }
+            cur_type = ""
+            cur_path = ""
+            cur_url = ""
+        }
+        {
+            line = $0
+            sub(/\r$/, "", line)
+            if (line ~ /^[[:space:]]*$/ || line ~ /^[[:space:]]*#/) next
+            if (line ~ /^[^[:space:]]/) {
+                if (in_rp) {
+                    flush_rp()
+                    in_rp = 0
+                }
+                if (line ~ /^rule-providers:[[:space:]]*(#.*)?$/) {
+                    in_rp = 1
+                    prov_ind = -1
+                }
+                next
+            }
+            if (!in_rp) next
+            match(line, /^[[:space:]]*/)
+            ind = RLENGTH
+            rest = substr(line, ind + 1)
+            if (prov_ind < 0) prov_ind = ind
+            if (ind == prov_ind) {
+                flush_rp()
+                next
+            }
+            if (ind > prov_ind) {
+                cpos = index(rest, ":")
+                if (cpos > 1) {
+                    k = substr(rest, 1, cpos - 1)
+                    v = strip_val(substr(rest, cpos + 1))
+                    if (k == "type") cur_type = v
+                    else if (k == "path") cur_path = v
+                    else if (k == "url") cur_url = v
+                }
+            }
+        }
+        END {
+            if (in_rp) flush_rp()
+        }
+    ' "$_emr_cfg" > "$_emr_out"
+}
+
+stage_mihomo_and_configs() {
+    STAGE_MIHOMO="${WORK}/stage_mihomo"
+    scrub_tree "$STAGE_MIHOMO"
+    mkdir -p "${STAGE_MIHOMO}/rule-set" "${STAGE_MIHOMO}/proxies"
+    chmod 700 "$STAGE_MIHOMO" "${STAGE_MIHOMO}/proxies"
+    chmod 755 "${STAGE_MIHOMO}/rule-set"
+
+    cp -p "${WORK}/bundle_files/config.yaml" "${STAGE_MIHOMO}/config.yaml"
+    chmod 600 "${STAGE_MIHOMO}/config.yaml"
+
+    _smc_rp_tsv="${WORK}/mihomo_rp.tsv"
+    extract_mihomo_rule_providers "${STAGE_MIHOMO}/config.yaml" "$_smc_rp_tsv"
+
+    _smc_tab="$(printf '\t')"
+    _smc_rp_cnt=0
+    while IFS= read -r _smc_line; do
+        [ -n "$_smc_line" ] || continue
+        _smc_path="${_smc_line%%"$_smc_tab"*}"
+        if [ "$_smc_path" = "$_smc_line" ]; then
+            _smc_url=""
+        else
+            _smc_url="${_smc_line#*"$_smc_tab"}"
+        fi
+        _smc_rel="$_smc_path"
+        while :; do
+            case "$_smc_rel" in
+                ./*) _smc_rel="${_smc_rel#./}" ;;
+                *) break ;;
+            esac
+        done
+        case "$_smc_rel" in
+            *..*)
+                die "Недопустимый путь rule-provider в config.yaml (обнаружен выход за пределы каталога): ${_smc_path}"
+                ;;
+        esac
+        if ! printf '%s\n' "$_smc_rel" | grep -Eq '^rule-set/[A-Za-z0-9._-]+$'; then
+            die "Недопустимый путь rule-provider в config.yaml (ожидается rule-set/<имя>): ${_smc_path}"
+        fi
+        case "$_smc_url" in
+            https://*|http://127.0.0.1:*|http://127.0.0.1/*) ;;
+            *)
+                die "Запрещён небезопасный URL rule-provider (требуется https://): ${_smc_url}"
+                ;;
+        esac
+
+        _smc_dst="${STAGE_MIHOMO}/${_smc_rel}"
+        if curl_fetch_tls "$_smc_url" "$_smc_dst" && [ -s "$_smc_dst" ]; then
+            chmod 644 "$_smc_dst"
+            _smc_rp_cnt=$((_smc_rp_cnt + 1))
+        elif [ -s "${AEGIS_OPT}/etc/mihomo/${_smc_rel}" ]; then
+            log_warn "Не удалось скачать ${_smc_rel} — использую локальный кэш."
+            cp -p "${AEGIS_OPT}/etc/mihomo/${_smc_rel}" "$_smc_dst"
+            chmod 644 "$_smc_dst"
+            _smc_rp_cnt=$((_smc_rp_cnt + 1))
+        else
+            die "Не удалось скачать rule-provider ${_smc_rel} (${_smc_url}), а локальный кэш отсутствует — изменения не вносились."
+        fi
+    done < "$_smc_rp_tsv"
+    if [ "$_smc_rp_cnt" -gt 0 ]; then
+        log_ok "Списки маршрутизации Mihomo (rule-set: ${_smc_rp_cnt}) подготовлены."
+    fi
+
+    if [ -d "${AEGIS_OPT}/etc/mihomo/proxies" ]; then
+        for _smc_pf in "${AEGIS_OPT}/etc/mihomo/proxies/"*.yaml; do
+            [ -e "$_smc_pf" ] || continue
+            [ -f "$_smc_pf" ] || continue
+            _smc_pbn="$(basename "$_smc_pf")"
+            cp -p "$_smc_pf" "${STAGE_MIHOMO}/proxies/${_smc_pbn}"
+            chmod 600 "${STAGE_MIHOMO}/proxies/${_smc_pbn}"
+        done
+    fi
+
+    _smc_test_err="${WORK}/mihomo_test.err"
+    : > "$_smc_test_err"
+    _smc_t_ok=0
+    if CLASH_HOME_DIR="$STAGE_MIHOMO" SSL_CERT_FILE="${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+        "${AEGIS_OPT}/sbin/mihomo" -t -d "$STAGE_MIHOMO" -f "${STAGE_MIHOMO}/config.yaml" \
+        </dev/null >/dev/null 2>"$_smc_test_err"; then
+        _smc_t_ok=1
+    elif grep -Eiq 'unknown flag|flag provided but not defined|usage:' "$_smc_test_err" 2>/dev/null; then
+        if CLASH_HOME_DIR="$STAGE_MIHOMO" SSL_CERT_FILE="${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+            "${AEGIS_OPT}/sbin/mihomo" -t </dev/null >/dev/null 2>&1; then
+            _smc_t_ok=1
+        fi
+    fi
+    if [ "$_smc_t_ok" -ne 1 ]; then
+        die "Проверка конфигурации Mihomo (-t) не пройдена — рабочие конфиги не затронуты."
+    fi
+    log_ok "Конфигурация Mihomo прошла проверку (mihomo -t)."
+}
+
+probe_mihomo_key_loopback() {
+    PROBE_VPN_IP=""
+    [ -s "${STAGE_MIHOMO}/config.yaml" ] || return 0
+    if [ "$AEGIS_SKIP_KEY_PROBE" = "1" ]; then
+        log_warn "Локальная проверка VPN-ключа пропущена (--skip-key-probe)."
+        return 0
+    fi
+
+    log_info "Проверка VPN-ключа/подписки Mihomo через локальный SOCKS5-прокси (до изменения фаервола)..."
+    _pmk_dir="${WORK}/probe_mihomo"
+    scrub_tree "$_pmk_dir"
+    cp -R "$STAGE_MIHOMO" "$_pmk_dir"
+    chmod 700 "$_pmk_dir"
+    [ -d "${_pmk_dir}/proxies" ] && chmod 700 "${_pmk_dir}/proxies"
+
+    _pmk_port="$(pick_probe_port)"
+    _pmk_expr="del(.[\"tproxy-port\"], .[\"redir-port\"], .port, .[\"socks-port\"], .listeners, .tun, .[\"routing-mark\"], .[\"external-controller\"], .[\"rule-providers\"], .dns) | .[\"mixed-port\"] = ${_pmk_port} | .[\"bind-address\"] = \"127.0.0.1\" | .[\"allow-lan\"] = false | .dns.enable = false | .rules = [\"MATCH,PROXY\"]"
+    if ! "${AEGIS_OPT}/sbin/yq" eval "$_pmk_expr" "${STAGE_MIHOMO}/config.yaml" > "${_pmk_dir}/config.yaml" 2>"${_pmk_dir}/yq.err" \
+       || [ ! -s "${_pmk_dir}/config.yaml" ]; then
+        scrub_tree "$_pmk_dir"
+        die "Не удалось подготовить изолированный конфиг Mihomo для проверки ключа (yq) — рабочие настройки не изменены."
+    fi
+    chmod 600 "${_pmk_dir}/config.yaml"
+
+    CLASH_HOME_DIR="$_pmk_dir" SSL_CERT_FILE="${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+        "${AEGIS_OPT}/sbin/mihomo" -d "$_pmk_dir" -f "${_pmk_dir}/config.yaml" \
+        </dev/null >/dev/null 2>"${_pmk_dir}/stderr.log" &
+    PROBE_XRAY_PID=$!
+
+    _pmk_wait=0
+    while [ "$_pmk_wait" -lt 8 ]; do
+        kill -0 "$PROBE_XRAY_PID" 2>/dev/null || break
+        if probe_port_listening "$_pmk_port"; then
+            break
+        fi
+        sleep 1
+        _pmk_wait=$((_pmk_wait + 1))
+    done
+
+    _pmk_ok=0
+    _pmk_try=0
+    while [ "$_pmk_try" -le 2 ]; do
+        kill -0 "$PROBE_XRAY_PID" 2>/dev/null || break
+        : > "${_pmk_dir}/trace.out"
+        if http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+            HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+            curl --noproxy '' --socks5-hostname "127.0.0.1:${_pmk_port}" -fsSL \
+            --connect-timeout 5 --max-time 8 https://cloudflare.com/cdn-cgi/trace \
+            > "${_pmk_dir}/trace.out" 2>/dev/null && [ -s "${_pmk_dir}/trace.out" ]; then
+            _pmk_ok=1
+            break
+        fi
+        : > "${_pmk_dir}/trace.out"
+        if http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+            HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+            curl --noproxy '' --socks5-hostname "127.0.0.1:${_pmk_port}" -fsSL \
+            --connect-timeout 5 --max-time 8 https://icanhazip.com \
+            > "${_pmk_dir}/trace.out" 2>/dev/null && [ -s "${_pmk_dir}/trace.out" ]; then
+            _pmk_ok=1
+            break
+        fi
+        if [ "$_pmk_try" -lt 2 ]; then
+            sleep 2
+        fi
+        _pmk_try=$((_pmk_try + 1))
+    done
+
+    if [ "$_pmk_ok" -eq 1 ]; then
+        _pmk_any_ip="$(extract_ip_from_probe "${_pmk_dir}/trace.out")"
+        if [ -n "$_pmk_any_ip" ]; then
+            case ",${PROBE_VPN_IP}," in
+                *,"${_pmk_any_ip}",*) ;;
+                *) PROBE_VPN_IP="${PROBE_VPN_IP:+${PROBE_VPN_IP},}${_pmk_any_ip}" ;;
+            esac
+        fi
+        _pmk_ip="$(extract_ipv4_from_probe "${_pmk_dir}/trace.out")"
+        if [ -z "$_pmk_ip" ]; then
+            if http_proxy='' https_proxy='' all_proxy='' no_proxy='' \
+                HTTP_PROXY='' HTTPS_PROXY='' ALL_PROXY='' NO_PROXY='' \
+                curl --noproxy '' --socks5-hostname "127.0.0.1:${_pmk_port}" -fsSL \
+                --connect-timeout 4 --max-time 6 https://ipv4.icanhazip.com \
+                > "${_pmk_dir}/ipv4.out" 2>/dev/null && [ -s "${_pmk_dir}/ipv4.out" ]; then
+                _pmk_ip="$(extract_ipv4_from_probe "${_pmk_dir}/ipv4.out")"
+            fi
+        fi
+        if [ -n "$_pmk_ip" ]; then
+            case ",${PROBE_VPN_IP}," in
+                *,"${_pmk_ip}",*) ;;
+                *) PROBE_VPN_IP="${PROBE_VPN_IP:+${PROBE_VPN_IP},}${_pmk_ip}" ;;
+            esac
+        fi
+    fi
+
+    kill "$PROBE_XRAY_PID" 2>/dev/null || true
+    kill -9 "$PROBE_XRAY_PID" 2>/dev/null || true
+    wait "$PROBE_XRAY_PID" 2>/dev/null || true
+    PROBE_XRAY_PID=""
+
+    if [ "$_pmk_ok" -eq 1 ] && [ -d "${_pmk_dir}/proxies" ]; then
+        mkdir -p "${STAGE_MIHOMO}/proxies"
+        chmod 700 "${STAGE_MIHOMO}/proxies"
+        for _pmk_pf in "${_pmk_dir}/proxies/"*.yaml; do
+            [ -e "$_pmk_pf" ] || continue
+            [ -f "$_pmk_pf" ] || continue
+            _pmk_pbn="$(basename "$_pmk_pf")"
+            cp -p "$_pmk_pf" "${STAGE_MIHOMO}/proxies/${_pmk_pbn}"
+            chmod 600 "${STAGE_MIHOMO}/proxies/${_pmk_pbn}"
+        done
+    fi
+    scrub_tree "$_pmk_dir"
+
+    if [ "$_pmk_ok" -ne 1 ]; then
+        die "VPN-ключ/подписка Mihomo не отвечает через локальный тест (127.0.0.1:${_pmk_port}) — рабочие настройки роутера не изменены. Проверьте ключ или запустите с --skip-key-probe."
+    fi
+    log_ok "VPN-ключ/подписка Mihomo работает (локальный SOCKS5-тест пройден)."
+}
+
+detect_s05_core() {
+    if [ -f "${AEGIS_OPT}/etc/init.d/S05xkeen" ] \
+       && grep -E '^[[:space:]]*name_client=' "${AEGIS_OPT}/etc/init.d/S05xkeen" 2>/dev/null | grep -q 'mihomo'; then
+        printf 'mihomo'
+    else
+        printf 'xray'
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Atomic Backup, Rollback Tool, Secret-Redacted Diag Tool, xkeen.json Merge
 # ---------------------------------------------------------------------------
 create_atomic_backup() {
@@ -1583,13 +2067,14 @@ create_atomic_backup() {
         _cab_ts="${_cab_ts}-$$"
     fi
     _cab_dir="${_cab_root}/${_cab_ts}"
-    mkdir -p "${_cab_dir}/xray_configs" "${_cab_dir}/xray_dat"
-    chmod 700 "$_cab_dir" "${_cab_dir}/xray_configs" "${_cab_dir}/xray_dat"
+    mkdir -p "${_cab_dir}/xray_configs" "${_cab_dir}/xray_dat" "${_cab_dir}/mihomo/rule-set"
+    chmod 700 "$_cab_dir" "${_cab_dir}/xray_configs" "${_cab_dir}/xray_dat" "${_cab_dir}/mihomo" "${_cab_dir}/mihomo/rule-set"
 
     _cab_was_inst="$PRERUN_WAS_INSTALLED"
+    _cab_prev_core="$PRERUN_PREV_CORE"
 
     _cab_was_run="false"
-    if pidof xray >/dev/null 2>&1; then
+    if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1; then
         _cab_was_run="true"
     fi
 
@@ -1615,6 +2100,24 @@ create_atomic_backup() {
     if [ -f "${AEGIS_OPT}/etc/xray/dat/aegis-ip.dat" ]; then
         cp -p "${AEGIS_OPT}/etc/xray/dat/aegis-ip.dat" "${_cab_dir}/xray_dat/"
         _cab_had_ip="true"
+    fi
+
+    _cab_had_mihomo="$PRERUN_HAD_MIHOMO_CFG"
+    if [ "$_cab_had_mihomo" = "true" ]; then
+        if [ -f "${WORK}/prerun_mihomo_config.yaml" ]; then
+            cp -p "${WORK}/prerun_mihomo_config.yaml" "${_cab_dir}/mihomo/config.yaml"
+            chmod 600 "${_cab_dir}/mihomo/config.yaml"
+        elif [ -f "${AEGIS_OPT}/etc/mihomo/config.yaml" ]; then
+            cp -p "${AEGIS_OPT}/etc/mihomo/config.yaml" "${_cab_dir}/mihomo/config.yaml"
+            chmod 600 "${_cab_dir}/mihomo/config.yaml"
+        fi
+    fi
+    if [ -d "${AEGIS_OPT}/etc/mihomo/rule-set" ]; then
+        for _cab_rf in "${AEGIS_OPT}/etc/mihomo/rule-set/"*; do
+            [ -e "$_cab_rf" ] || continue
+            [ -f "$_cab_rf" ] || continue
+            cp -p "$_cab_rf" "${_cab_dir}/mihomo/rule-set/"
+        done
     fi
 
     _cab_had_xj="$PRERUN_HAD_XKEEN_JSON"
@@ -1646,20 +2149,24 @@ create_atomic_backup() {
 
     jq -n \
         --arg ts "$_cab_ts" \
+        --arg prev_core "$_cab_prev_core" \
         --argjson was_installed "$_cab_was_inst" \
         --argjson was_running "$_cab_was_run" \
         --argjson was_autostart "$_cab_was_auto" \
         --argjson had_xkeen_json "$_cab_had_xj" \
+        --argjson had_mihomo_cfg "$_cab_had_mihomo" \
         --argjson had_crontab "$_cab_had_cron" \
         --argjson had_updater "$_cab_had_upd" \
         --argjson had_site_dat "$_cab_had_site" \
         --argjson had_ip_dat "$_cab_had_ip" \
         '{
             timestamp: $ts,
+            previous_core: $prev_core,
             was_installed: $was_installed,
             was_running: $was_running,
             was_autostart: $was_autostart,
             had_xkeen_json: $had_xkeen_json,
+            had_mihomo_cfg: $had_mihomo_cfg,
             had_crontab: $had_crontab,
             had_updater: $had_updater,
             had_site_dat: $had_site_dat,
@@ -1699,7 +2206,7 @@ umask 077
 AEGIS_OPT="\${AEGIS_OPT:-${AEGIS_OPT}}"
 AEGIS_TMP="\${AEGIS_TMP:-${AEGIS_TMP}}"
 PATH="\${PATH}:\${AEGIS_OPT}/bin:\${AEGIS_OPT}/sbin:/usr/sbin:/sbin"
-export PATH
+export AEGIS_OPT AEGIS_TMP PATH
 
 SNAP_NAME="\${1:-latest}"
 BROOT="\${AEGIS_OPT}/backups/aegis-xkeen"
@@ -1738,16 +2245,16 @@ else
     rm -f "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true
 fi
 
-# 2. Synchronously stop XKeen and clear dirty firewall markers
+# 2. Synchronously stop XKeen (xray & mihomo) and clear dirty firewall markers
 if [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
     XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -stop >/dev/null 2>&1 || true
 elif [ -x "\${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
     "\${AEGIS_OPT}/etc/init.d/S05xkeen" stop >/dev/null 2>&1 || true
 fi
-if pidof xray >/dev/null 2>&1 || [ -s "\${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ]; then
+if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "\${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ]; then
     rm -f "\${AEGIS_TMP}/.xkeen/ready" "\${AEGIS_OPT}/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh" 2>/dev/null || true
     [ -e "\${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" ] && : > "\${AEGIS_OPT}/etc/ndm/netfilter.d/proxy.sh" 2>/dev/null || true
-    killall -9 xray >/dev/null 2>&1 || true
+    killall -9 xray mihomo >/dev/null 2>&1 || true
     [ -x "\${AEGIS_OPT}/sbin/xkeen" ] && XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -stop >/dev/null 2>&1 || true
 fi
 
@@ -1775,6 +2282,47 @@ for _df in aegis-site.dat aegis-ip.dat; do
         rm -f "\${AEGIS_OPT}/etc/xray/dat/\${_df}"
     fi
 done
+
+# 4b. Restore Mihomo config.yaml (0600) and rule-set/
+HAD_MIHOMO="false"
+PREV_CORE="xray"
+if [ -f "\${SNAP}/manifest.json" ] && command -v jq >/dev/null 2>&1; then
+    HAD_MIHOMO="\$(jq -r 'if .had_mihomo_cfg == true then "true" else "false" end' "\${SNAP}/manifest.json" 2>/dev/null || printf 'false')"
+    PREV_CORE="\$(jq -r '.previous_core // "xray"' "\${SNAP}/manifest.json" 2>/dev/null || printf 'xray')"
+fi
+if [ -f "\${SNAP}/mihomo/config.yaml" ]; then
+    mkdir -p "\${AEGIS_OPT}/etc/mihomo"
+    cp -p "\${SNAP}/mihomo/config.yaml" "\${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.\$\$"
+    chmod 600 "\${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.\$\$"
+    mv -f "\${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.\$\$" "\${AEGIS_OPT}/etc/mihomo/config.yaml"
+elif [ "\$HAD_MIHOMO" = "false" ]; then
+    rm -f "\${AEGIS_OPT}/etc/mihomo/config.yaml"
+fi
+if [ -d "\${AEGIS_OPT}/etc/mihomo/rule-set" ]; then
+    for _rf in "\${AEGIS_OPT}/etc/mihomo/rule-set/"*; do
+        [ -e "\$_rf" ] || continue
+        rm -f "\$_rf"
+    done
+fi
+if [ -d "\${SNAP}/mihomo/rule-set" ]; then
+    _has_rs=0
+    for _rf in "\${SNAP}/mihomo/rule-set/"*; do
+        [ -e "\$_rf" ] || continue
+        _has_rs=1
+        break
+    done
+    if [ "\$_has_rs" -eq 1 ]; then
+        mkdir -p "\${AEGIS_OPT}/etc/mihomo/rule-set"
+        chmod 755 "\${AEGIS_OPT}/etc/mihomo/rule-set"
+        for _rf in "\${SNAP}/mihomo/rule-set/"*; do
+            [ -e "\$_rf" ] || continue
+            [ -f "\$_rf" ] || continue
+            _rbn="\$(basename "\$_rf")"
+            cp -p "\$_rf" "\${AEGIS_OPT}/etc/mihomo/rule-set/\${_rbn}"
+            chmod 644 "\${AEGIS_OPT}/etc/mihomo/rule-set/\${_rbn}"
+        done
+    fi
+fi
 
 # 5. Restore xkeen.json (0600)
 HAD_XJ="true"
@@ -1817,7 +2365,7 @@ else
     rm -f "\${AEGIS_OPT}/bin/aegis-xkeen-update.sh"
 fi
 
-# 7. Restore autostart and running state per manifest
+# 7. Restore active core, autostart and running state per manifest
 WAS_RUN="false"
 WAS_AUTO="false"
 if [ -f "\${SNAP}/manifest.json" ] && command -v jq >/dev/null 2>&1; then
@@ -1825,16 +2373,31 @@ if [ -f "\${SNAP}/manifest.json" ] && command -v jq >/dev/null 2>&1; then
     WAS_AUTO="\$(jq -r '.was_autostart // false' "\${SNAP}/manifest.json" 2>/dev/null || printf 'false')"
 fi
 
+CUR_CORE="xray"
+if [ -f "\${AEGIS_OPT}/etc/init.d/S05xkeen" ] \
+   && grep -E '^[[:space:]]*name_client=' "\${AEGIS_OPT}/etc/init.d/S05xkeen" 2>/dev/null | grep -q 'mihomo'; then
+    CUR_CORE="mihomo"
+fi
+if [ "\$PREV_CORE" != "\$CUR_CORE" ] && [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
+    if [ "\$PREV_CORE" = "mihomo" ]; then
+        XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -mihomo >/dev/null 2>&1 || true
+    else
+        XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -xray >/dev/null 2>&1 || true
+    fi
+fi
+
 if [ "\$WAS_AUTO" = "false" ] && [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
     XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -auto off >/dev/null 2>&1 || true
 fi
 
 if [ "\$WAS_RUN" = "true" ] && [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
-    if XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -xtest >/dev/null 2>&1; then
+    _tflag="-xtest"
+    [ "\$PREV_CORE" = "mihomo" ] && _tflag="-mtest"
+    if XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" "\$_tflag" >/dev/null 2>&1; then
         XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -start >/dev/null 2>&1 || true
-        echo "Откат выполнен: прежние конфиги восстановлены, XKeen перезапущен." >&2
+        echo "Откат выполнен: прежние конфиги восстановлены (ядро \${PREV_CORE}), XKeen перезапущен." >&2
     else
-        echo "Откат выполнен: конфиги восстановлены, но xkeen -xtest вернул ошибку (XKeen оставлен остановленным)." >&2
+        echo "Откат выполнен: конфиги восстановлены (ядро \${PREV_CORE}), но xkeen \${_tflag} вернул ошибку (XKeen оставлен остановленным)." >&2
     fi
 else
     echo "Откат выполнен: прежнее состояние восстановлено, XKeen остановлен. Для полного удаления XKeen: xkeen -remove" >&2
@@ -1861,7 +2424,7 @@ AEGIS_KERNEL_RELEASE_FILE="\${AEGIS_KERNEL_RELEASE_FILE:-${AEGIS_KERNEL_RELEASE_
 AEGIS_PROC_NET_DIR="\${AEGIS_PROC_NET_DIR:-${AEGIS_PROC_NET_DIR}}"
 AEGIS_SYS_MOD_ROOT="\${AEGIS_SYS_MOD_ROOT:-${AEGIS_SYS_MOD_ROOT}}"
 PATH="\${PATH}:\${AEGIS_OPT}/bin:\${AEGIS_OPT}/sbin:/usr/sbin:/sbin"
-export PATH
+export AEGIS_OPT AEGIS_TMP PATH
 
 DTMP="\${AEGIS_TMP}/.aegis-diag.\$\$"
 mkdir "\$DTMP" && chmod 700 "\$DTMP"
@@ -1874,15 +2437,18 @@ cleanup_diag() {
 }
 trap 'cleanup_diag' EXIT HUP INT TERM
 
+SECRETS_RAW="\${DTMP}/secrets.raw"
 SECRETS_FILE="\${DTMP}/secrets.lst"
 RAW_OUT="\${DTMP}/report.raw"
+: > "\$SECRETS_RAW"
 : > "\$SECRETS_FILE"
 : > "\$RAW_OUT"
-chmod 600 "\$SECRETS_FILE" "\$RAW_OUT"
+chmod 600 "\$SECRETS_RAW" "\$SECRETS_FILE" "\$RAW_OUT"
 
-# Collect dynamic literal secrets to redact (tokens, UUIDs, keys, VPS IPs/domains, paths)
+# Collect dynamic literal secrets to redact (tokens, UUIDs, keys, VPS IPs/domains, paths, subs)
 XF="\${AEGIS_OPT}/etc/xkeen/xkeen.json"
 OUTB="\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json"
+MIHOMO_CFG="\${AEGIS_OPT}/etc/mihomo/config.yaml"
 RCI_TOK=""
 POL_NAME="xkeen"
 
@@ -1893,9 +2459,9 @@ if [ -s "\$XF" ] && command -v jq >/dev/null 2>&1; then
     esac
     _pn="\$(jq -r '.xkeen.policy_name // .xkeen.policy // empty' "\$XF" 2>/dev/null || true)"
     [ -n "\$_pn" ] && POL_NAME="\$_pn"
-    [ -n "\$RCI_TOK" ] && printf '%s\n' "\$RCI_TOK" >> "\$SECRETS_FILE"
+    [ -n "\$RCI_TOK" ] && printf '%s\n' "\$RCI_TOK" >> "\$SECRETS_RAW"
     _ghp="\$(jq -r '.xkeen.gh_proxy // empty' "\$XF" 2>/dev/null || true)"
-    [ -n "\$_ghp" ] && printf '%s\n' "\$_ghp" >> "\$SECRETS_FILE"
+    [ -n "\$_ghp" ] && printf '%s\n' "\$_ghp" >> "\$SECRETS_RAW"
 fi
 
 if [ -s "\$OUTB" ] && command -v jq >/dev/null 2>&1; then
@@ -1934,28 +2500,284 @@ if [ -s "\$OUTB" ] && command -v jq >/dev/null 2>&1; then
                 .streamSettings.tcpSettings.header.request.headers.Host[]?,
                 .streamSettings.kcpSettings.seed?
             )
-        ] | map(select(
-            type == "string"
-            and length >= 3
-            and . != "/"
-            and . != "none"
-            and . != "auto"
-            and . != "127.0.0.1"
-            and . != "tcp"
-            and . != "udp"
-            and . != "tls"
-            and . != "raw"
-            and . != "xhttp"
-            and . != "reality"
-            and . != "packet-up"
-            and . != "stream-up"
-            and . != "stream-one"
-            and . != "chrome"
-            and . != "firefox"
-            and . != "safari"
-        )) | unique | sort_by(-length)[]
-    ' "\$OUTB" 2>/dev/null >> "\$SECRETS_FILE" || true
+        ] | map(select(type == "string")) | .[]
+    ' "\$OUTB" 2>/dev/null >> "\$SECRETS_RAW" || true
 fi
+
+_YQ_BIN=""
+if [ -x "\${AEGIS_OPT}/sbin/yq" ]; then
+    _YQ_BIN="\${AEGIS_OPT}/sbin/yq"
+elif command -v yq >/dev/null 2>&1; then
+    _YQ_BIN="\$(command -v yq)"
+fi
+
+for _m_src in "\$MIHOMO_CFG" "\${AEGIS_OPT}/etc/mihomo/proxies/"*.yaml; do
+    [ -f "\$_m_src" ] && [ -s "\$_m_src" ] || continue
+    _m_def_sec=""
+    [ "\$_m_src" != "\$MIHOMO_CFG" ] && _m_def_sec="proxies"
+    if [ -n "\$_YQ_BIN" ]; then
+        "\$_YQ_BIN" eval '
+            (.proxies // [])[] | (
+                .server,
+                .uuid,
+                .password,
+                .username,
+                .servername,
+                .sni,
+                .["reality-opts"]["public-key"],
+                .["reality-opts"]["short-id"],
+                .["ws-opts"].path,
+                .["ws-opts"].headers.Host,
+                .["grpc-opts"]["grpc-service-name"],
+                .["h2-opts"].path,
+                (.["h2-opts"].host // [])[],
+                (.["http-opts"].path // [])[],
+                (.["http-opts"].headers.Host // [])[],
+                .["obfs-password"],
+                .["auth-str"],
+                .fingerprint
+            ) | select(. != null)
+        ' "\$_m_src" 2>/dev/null >> "\$SECRETS_RAW" || true
+        "\$_YQ_BIN" eval '
+            (.["proxy-providers"] // {}) | to_entries | .[] | .value.url | select(. != null)
+        ' "\$_m_src" 2>/dev/null >> "\$SECRETS_RAW" || true
+    fi
+    # POSIX awk fallback & defense-in-depth YAML secret extractor
+    awk -v default_sec="\$_m_def_sec" '
+        BEGIN { sq = sprintf("%c", 39); sec = default_sec }
+        function strip_v(v) {
+            sub(/^[[:space:]]+/, "", v)
+            sub(/[[:space:]]+\$/, "", v)
+            if (length(v) >= 2 && substr(v, 1, 1) == "\"" && substr(v, length(v), 1) == "\"") {
+                return substr(v, 2, length(v) - 2)
+            }
+            if (length(v) >= 2 && substr(v, 1, 1) == sq && substr(v, length(v), 1) == sq) {
+                return substr(v, 2, length(v) - 2)
+            }
+            sub(/[[:space:]]+#.*\$/, "", v)
+            sub(/[[:space:]]+\$/, "", v)
+            return v
+        }
+        function emit_s(v) {
+            v = strip_v(v)
+            if (v != "" && v != "null" && v != "~") print v
+        }
+        function emit_list(v,    n, i, parts) {
+            v = strip_v(v)
+            if (substr(v, 1, 1) == "[" && substr(v, length(v), 1) == "]") {
+                v = substr(v, 2, length(v) - 2)
+                n = split(v, parts, ",")
+                for (i = 1; i <= n; i++) emit_s(parts[i])
+            } else {
+                emit_s(v)
+            }
+        }
+        function scan_flow(s, is_pp,    inner, n, i, seg, cpos, k, v) {
+            inner = s
+            gsub(/[{}]/, ",", inner)
+            n = split(inner, seg, ",")
+            for (i = 1; i <= n; i++) {
+                cpos = index(seg[i], ":")
+                if (cpos <= 1) continue
+                k = strip_v(substr(seg[i], 1, cpos - 1))
+                v = substr(seg[i], cpos + 1)
+                if (is_pp && k == "url") {
+                    if (v !~ /generate_204/) emit_s(v)
+                } else if (!is_pp && k ~ /^(server|uuid|password|username|servername|sni|public-key|short-id|path|Host|host|grpc-service-name|obfs-password|auth-str|fingerprint)\$/) {
+                    emit_list(v)
+                }
+            }
+        }
+        {
+            line = \$0
+            sub(/\r\$/, "", line)
+            if (line ~ /^[[:space:]]*\$/ || line ~ /^[[:space:]]*#/) next
+            if (line ~ /^[^[:space:]]/ && line !~ /^-[[:space:]]/) {
+                sec = ""
+                in_hc = 0
+                list_sec = 0
+                if (line ~ /^proxies:[[:space:]]*(#.*)?\$/) sec = "proxies"
+                else if (line ~ /^proxy-providers:[[:space:]]*(#.*)?\$/) sec = "proxy-providers"
+                next
+            }
+            if (sec == "") next
+            match(line, /^[[:space:]]*/)
+            ind = RLENGTH
+            rest = substr(line, ind + 1)
+            if (sec == "proxies") {
+                if (index(rest, "{") > 0 && index(rest, "}") > 0) {
+                    scan_flow(rest, 0)
+                }
+                if (list_sec) {
+                    if (ind >= list_ind && rest ~ /^-[[:space:]]+/) {
+                        sub(/^-[[:space:]]+/, "", rest)
+                        emit_s(rest)
+                        next
+                    }
+                    list_sec = 0
+                }
+                sub(/^-[[:space:]]+/, "", rest)
+                cpos = index(rest, ":")
+                if (cpos > 1) {
+                    k = strip_v(substr(rest, 1, cpos - 1))
+                    v = substr(rest, cpos + 1)
+                    if (k ~ /^(server|uuid|password|username|servername|sni|public-key|short-id|path|Host|host|grpc-service-name|obfs-password|auth-str|fingerprint)\$/) {
+                        sv = strip_v(v)
+                        if (sv == "") {
+                            list_sec = 1
+                            list_ind = ind
+                        } else {
+                            emit_list(v)
+                        }
+                    }
+                }
+            } else if (sec == "proxy-providers") {
+                if (in_hc && ind <= hc_ind) in_hc = 0
+                if (rest ~ /^health-check:[[:space:]]*/) {
+                    in_hc = 1
+                    hc_ind = ind
+                    next
+                }
+                if (index(rest, "{") > 0 && index(rest, "}") > 0 && !in_hc) {
+                    scan_flow(rest, 1)
+                }
+                if (!in_hc) {
+                    cpos = index(rest, ":")
+                    if (cpos > 1) {
+                        k = strip_v(substr(rest, 1, cpos - 1))
+                        v = substr(rest, cpos + 1)
+                        if (k == "url" && v !~ /generate_204/) {
+                            emit_s(v)
+                        }
+                    }
+                }
+            }
+        }
+    ' "\$_m_src" 2>/dev/null >> "\$SECRETS_RAW" || true
+
+    # URI & raw base64 subscription cache extractor (proxies/*.yaml may hold raw URI lines or base64-encoded URIs)
+    if [ "\$_m_src" != "\$MIHOMO_CFG" ]; then
+        _m_uri_buf="\${DTMP}/sub_uri.txt"
+        : > "\$_m_uri_buf"
+        chmod 600 "\$_m_uri_buf"
+        cat "\$_m_src" >> "\$_m_uri_buf" 2>/dev/null || true
+        printf '\n' >> "\$_m_uri_buf"
+        if command -v base64 >/dev/null 2>&1; then
+            _m_b64="\$(tr -d '\r\n ' < "\$_m_src" | tr '_-' '/+' 2>/dev/null || true)"
+            case "\$_m_b64" in
+                ""|*[!A-Za-z0-9+/=]*) ;;
+                *)
+                    case \$(( \${#_m_b64} % 4 )) in
+                        2) _m_b64="\${_m_b64}==" ;;
+                        3) _m_b64="\${_m_b64}=" ;;
+                    esac
+                    (printf '%s' "\$_m_b64" | base64 -d 2>/dev/null || printf '%s' "\$_m_b64" | base64 -D 2>/dev/null || true) >> "\$_m_uri_buf"
+                    printf '\n' >> "\$_m_uri_buf"
+                    ;;
+            esac
+        fi
+        awk '
+            /^[[:space:]]*(vless|vmess|trojan|ss|hy2|hysteria2|tuic|socks5?):\/\// {
+                line = \$0
+                sub(/\r\$/, "", line)
+                sub(/^[[:space:]]+/, "", line)
+                sub(/[[:space:]].*\$/, "", line)
+                sub(/#.*\$/, "", line)
+                pos = index(line, "://")
+                if (pos <= 0) next
+                scheme = tolower(substr(line, 1, pos - 1))
+                rest = substr(line, pos + 3)
+                if (scheme == "vmess") next
+                qpos = index(rest, "?")
+                qs = ""
+                if (qpos > 0) {
+                    qs = substr(rest, qpos + 1)
+                    rest = substr(rest, 1, qpos - 1)
+                }
+                spos = index(rest, "/")
+                if (spos > 0) rest = substr(rest, 1, spos - 1)
+                apos = index(rest, "@")
+                hostport = rest
+                if (apos > 0) {
+                    uinfo = substr(rest, 1, apos - 1)
+                    hostport = substr(rest, apos + 1)
+                    cpos = index(uinfo, ":")
+                    if (cpos > 0) {
+                        u1 = substr(uinfo, 1, cpos - 1)
+                        u2 = substr(uinfo, cpos + 1)
+                        if (u1 != "") print u1
+                        if (u2 != "") print u2
+                    } else if (uinfo != "") {
+                        print uinfo
+                    }
+                }
+                host = hostport
+                if (substr(host, 1, 1) == "[") {
+                    eb = index(host, "]")
+                    if (eb > 2) host = substr(host, 2, eb - 2)
+                } else {
+                    cpos = index(host, ":")
+                    if (cpos > 1) host = substr(host, 1, cpos - 1)
+                }
+                if (host != "") print host
+                if (qs != "") {
+                    n = split(qs, kv, "&")
+                    for (i = 1; i <= n; i++) {
+                        ep = index(kv[i], "=")
+                        if (ep <= 1) continue
+                        k = tolower(substr(kv[i], 1, ep - 1))
+                        v = substr(kv[i], ep + 1)
+                        if (v != "" && k ~ /^(sni|servername|pbk|public-key|sid|short-id|host|path|servicename|obfs-password|password|spx|spiderx|seed|authority|fp|fingerprint)\$/) {
+                            print v
+                        }
+                    }
+                }
+            }
+        ' "\$_m_uri_buf" 2>/dev/null >> "\$SECRETS_RAW" || true
+        if command -v base64 >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+            grep -E '^[[:space:]]*vmess://' "\$_m_uri_buf" 2>/dev/null | while IFS= read -r _vm_l; do
+                _vm_p="\${_vm_l#*://}"
+                _vm_p="\${_vm_p%%#*}"
+                _vm_p="\$(printf '%s' "\$_vm_p" | tr -d '\r\n ' | tr '_-' '/+')"
+                [ -n "\$_vm_p" ] || continue
+                case \$(( \${#_vm_p} % 4 )) in
+                    2) _vm_p="\${_vm_p}==" ;;
+                    3) _vm_p="\${_vm_p}=" ;;
+                esac
+                (printf '%s' "\$_vm_p" | base64 -d 2>/dev/null || printf '%s' "\$_vm_p" | base64 -D 2>/dev/null || true) \
+                    | jq -r '(.add, .id, .sni, .host, .path) | select(type == "string" and length > 0)' 2>/dev/null >> "\$SECRETS_RAW" || true
+            done
+        fi
+        : > "\$_m_uri_buf"
+        rm -f "\$_m_uri_buf"
+    fi
+done
+
+# Filter benign/short values, deduplicate, and sort longest-first into SECRETS_FILE
+awk '
+    BEGIN {
+        skip["/"] = 1; skip["none"] = 1; skip["auto"] = 1; skip["null"] = 1
+        skip["true"] = 1; skip["false"] = 1; skip["127.0.0.1"] = 1; skip["0.0.0.0"] = 1
+        skip["tcp"] = 1; skip["udp"] = 1; skip["tls"] = 1; skip["raw"] = 1
+        skip["xhttp"] = 1; skip["reality"] = 1; skip["http"] = 1; skip["https"] = 1
+        skip["ws"] = 1; skip["grpc"] = 1; skip["h2"] = 1
+        skip["packet-up"] = 1; skip["stream-up"] = 1; skip["stream-one"] = 1
+        skip["chrome"] = 1; skip["firefox"] = 1; skip["safari"] = 1
+        skip["DIRECT"] = 1; skip["REJECT"] = 1; skip["PROXY"] = 1; skip["AUTO"] = 1
+        skip["https://www.gstatic.com/generate_204"] = 1
+        skip["http://www.gstatic.com/generate_204"] = 1
+    }
+    {
+        s = \$0
+        sub(/\r\$/, "", s)
+        if (length(s) < 3) next
+        if (s in skip) next
+        if (!(s in seen)) {
+            seen[s] = 1
+            printf "%06d\t%s\n", length(s), s
+        }
+    }
+' "\$SECRETS_RAW" | LC_ALL=C sort -r | awk -F '\t' '{ print \$2 }' > "\$SECRETS_FILE"
 
 # RCI helper strictly via 0600 curl -K (never X-Ndma-Tkn in argv)
 RCI_CFG="\${DTMP}/rci.curl"
@@ -1967,6 +2789,12 @@ diag_rci() {
     curl --noproxy '*' -ksS --connect-timeout 2 --max-time 5 -K "\$RCI_CFG" -o "\$2" -w '%{http_code}' "\${AEGIS_RCI_BASE}\$1" 2>/dev/null || printf '000'
 }
 
+ACTIVE_CORE="unknown"
+if [ -f "\${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
+    _ac_raw="\$(sed -n 's/^[[:space:]]*name_client=//p' "\${AEGIS_OPT}/etc/init.d/S05xkeen" 2>/dev/null | head -n 1 | tr -d "\"'\r\n ")"
+    [ -n "\$_ac_raw" ] && ACTIVE_CORE="\$_ac_raw"
+fi
+
 {
     echo "=== AEGIS XKEEN DIAGNOSTIC (READ-ONLY, SECRET-REDACTED) ==="
     echo ""
@@ -1976,7 +2804,9 @@ diag_rci() {
     else
         echo "xkeen: отсутствует"
     fi
+    echo "active_core: \${ACTIVE_CORE}"
     echo "xray_pid: \$(pidof xray 2>/dev/null || printf 'stopped')"
+    echo "mihomo_pid: \$(pidof mihomo 2>/dev/null || printf 'stopped')"
     if [ -f "\${AEGIS_OPT}/etc/init.d/S05xkeen" ]; then
         grep -E '^(start_auto|init_delay|start_delay|name_client|proxy_dns)=' "\${AEGIS_OPT}/etc/init.d/S05xkeen" 2>/dev/null || true
     else
@@ -1992,6 +2822,7 @@ diag_rci() {
     echo ""
     echo "[H2] RCI и xkeen.json"
     if [ -f "\$XF" ]; then
+        # shellcheck disable=SC2012
         _perm="\$(ls -ld "\$XF" 2>/dev/null | awk '{print \$1}' | cut -c1-10)"
         echo "xkeen.json perms: \${_perm}"
         echo "rci_token: \$([ -n "\$RCI_TOK" ] && printf 'SET' || printf 'EMPTY')"
@@ -2037,7 +2868,11 @@ diag_rci() {
 
     echo ""
     echo "[H4] Модули ядра Netfilter"
-    KVER="\$([ -r "\$AEGIS_KERNEL_RELEASE_FILE" ] && tr -d '\r\n ' < "\$AEGIS_KERNEL_RELEASE_FILE" || uname -r)"
+    if [ -r "\$AEGIS_KERNEL_RELEASE_FILE" ]; then
+        KVER="\$(tr -d '\r\n ' < "\$AEGIS_KERNEL_RELEASE_FILE")"
+    else
+        KVER="\$(uname -r)"
+    fi
     for _m in xt_comment xt_TPROXY xt_socket xt_multiport xt_dscp; do
         _short="\${_m#xt_}"
         _st="missing"
@@ -2072,6 +2907,15 @@ diag_rci() {
     ls -1 "\${AEGIS_OPT}/etc/xray/configs" 2>/dev/null || echo "(none)"
     echo "dat:"
     ls -lh "\${AEGIS_OPT}/etc/xray/dat/"aegis-*.dat 2>/dev/null || echo "(none)"
+    if [ -f "\$MIHOMO_CFG" ]; then
+        # shellcheck disable=SC2012
+        _mperm="\$(ls -ld "\$MIHOMO_CFG" 2>/dev/null | awk '{print \$1}' | cut -c1-10)"
+        echo "mihomo config.yaml perms: \${_mperm}"
+    else
+        echo "mihomo config.yaml: отсутствует"
+    fi
+    echo "mihomo rule-set:"
+    ls -1 "\${AEGIS_OPT}/etc/mihomo/rule-set" 2>/dev/null || echo "(none)"
     echo "DNS truth: при proxy_dns=\"off\" LAN-клиенты НЕ идут в 02_dns.json (он нужен только для IPIfNonMatch внутри Xray). Никогда не включайте xkeen -dns on; настройте DoH/DoT в веб-интерфейсе роутера."
 
     echo ""
@@ -2085,6 +2929,13 @@ diag_rci() {
         echo "[Xray error.log tail (redacted)]"
         tail -n 20 "\${AEGIS_OPT}/var/log/xray/error.log" 2>/dev/null || true
     fi
+    for _mlog in "\${AEGIS_OPT}/var/log/mihomo/error.log" "\${AEGIS_OPT}/var/log/mihomo/mihomo.log"; do
+        if [ -f "\$_mlog" ]; then
+            echo ""
+            echo "[Mihomo \$(basename "\$_mlog") tail (redacted)]"
+            tail -n 20 "\$_mlog" 2>/dev/null || true
+        fi
+    done
 } > "\$RAW_OUT"
 
 # Strict secret redaction: dynamic literal scrubbing + regex scrubbing
@@ -2119,6 +2970,7 @@ awk '
     -e 's/(Authorization:[[:space:]]*[^[:space:]]+[[:space:]]+)[^[:space:]"]+/\1[REDACTED]/g' \
     -e 's/(Bearer[[:space:]]+)[^[:space:]"]+/\1[REDACTED]/g' \
     -e 's/("(id|password|user|pass|encryption|publicKey|privateKey|shortId|rci_token|token|spiderX|path|host|serverName|address|seed|gh_proxy)"[[:space:]]*:[[:space:]]*)"[^"]*"/\1"[REDACTED]"/g' \
+    -e 's/((^|[[:space:],{-])(uuid|password|username|public-key|private-key|short-id|obfs-password|auth-str|server|servername|sni|grpc-service-name)[[:space:]]*:[[:space:]]*)[^[:space:]#,}]+/\1[REDACTED]/g' \
     -e 's#(vless|vmess|trojan|ss|hy2|hysteria2|tuic|socks5?)://[^[:space:]"]+#[REDACTED-URI]#g'
 EOF
     chmod 755 "${_idh_dst}.tmp.$$"
@@ -2139,33 +2991,45 @@ merge_xkeen_json() {
     fi
     chmod 600 "$_mxj_base"
 
-    if [ -s "${WORK}/bundle_files/xkeen.json" ]; then
-        _mxj_geo="$(jq -c '.xkeen.xray.geodata // []' "${WORK}/bundle_files/xkeen.json")"
-    else
-        _mxj_geo="$(jq -nc \
-            --arg pb "$BUNDLE_PUB_BASE" \
-            --argjson ni "$BUNDLE_NEED_IP_DAT" \
-            --argjson ns "$BUNDLE_NEED_SITE_DAT" \
-            '((if $ni then [{"file":"aegis-ip.dat","url":($pb + "xray/aegis-ip.dat")}] else [] end)
-             + (if $ns then [{"file":"aegis-site.dat","url":($pb + "xray/aegis-site.dat")}] else [] end))')"
-    fi
+    if [ "$BUNDLE_CORE" = "xray" ]; then
+        if [ -s "${WORK}/bundle_files/xkeen.json" ]; then
+            _mxj_geo="$(jq -c '.xkeen.xray.geodata // []' "${WORK}/bundle_files/xkeen.json")"
+        else
+            _mxj_geo="$(jq -nc \
+                --arg pb "$BUNDLE_PUB_BASE" \
+                --argjson ni "$BUNDLE_NEED_IP_DAT" \
+                --argjson ns "$BUNDLE_NEED_SITE_DAT" \
+                '((if $ni then [{"file":"aegis-ip.dat","url":($pb + "xray/aegis-ip.dat")}] else [] end)
+                 + (if $ns then [{"file":"aegis-site.dat","url":($pb + "xray/aegis-site.dat")}] else [] end))')"
+        fi
 
-    jq -s \
-        --arg tok "${BOOTSTRAPPED_RCI_TOKEN:-}" \
-        --argjson geodata "$_mxj_geo" \
-        '
-        (.[0] // {})
-        | .xkeen = (.xkeen // {})
-        | (if ($tok != "") then .xkeen.rci_token = $tok else . end)
-        | .xkeen.retries_download = (.xkeen.retries_download // 3)
-        | .xkeen.retry_delay_download = (.xkeen.retry_delay_download // 5)
-        | .xkeen.xray = (.xkeen.xray // {})
-        | .xkeen.xray.geofile_update = true
-        | .xkeen.xray.geodata = (
-            ((.xkeen.xray.geodata // []) | map(select(.file != "aegis-ip.dat" and .file != "aegis-site.dat")))
-            + $geodata
-          )
-        ' "$_mxj_base" > "${_mxj_f}.tmp.$$"
+        jq -s \
+            --arg tok "${BOOTSTRAPPED_RCI_TOKEN:-}" \
+            --argjson geodata "$_mxj_geo" \
+            '
+            (.[0] // {})
+            | .xkeen = (.xkeen // {})
+            | (if ($tok != "") then .xkeen.rci_token = $tok else . end)
+            | .xkeen.retries_download = (.xkeen.retries_download // 3)
+            | .xkeen.retry_delay_download = (.xkeen.retry_delay_download // 5)
+            | .xkeen.xray = (.xkeen.xray // {})
+            | .xkeen.xray.geofile_update = true
+            | .xkeen.xray.geodata = (
+                ((.xkeen.xray.geodata // []) | map(select(.file != "aegis-ip.dat" and .file != "aegis-site.dat")))
+                + $geodata
+              )
+            ' "$_mxj_base" > "${_mxj_f}.tmp.$$"
+    else
+        jq -s \
+            --arg tok "${BOOTSTRAPPED_RCI_TOKEN:-}" \
+            '
+            (.[0] // {})
+            | .xkeen = (.xkeen // {})
+            | (if ($tok != "") then .xkeen.rci_token = $tok else . end)
+            | .xkeen.retries_download = (.xkeen.retries_download // 3)
+            | .xkeen.retry_delay_download = (.xkeen.retry_delay_download // 5)
+            ' "$_mxj_base" > "${_mxj_f}.tmp.$$"
+    fi
     chmod 600 "${_mxj_f}.tmp.$$"
     jq -e . "${_mxj_f}.tmp.$$" >/dev/null || die "Ошибка слияния xkeen.json."
     mv -f "${_mxj_f}.tmp.$$" "$_mxj_f"
@@ -2201,12 +3065,72 @@ swap_dat_and_configs_and_xtest() {
         fi
     done
 
+    if [ "$(detect_s05_core)" = "mihomo" ]; then
+        if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -xray </dev/null >/dev/null 2>&1; then
+            log_fail "xkeen -xray вернул ошибку — выполняю автоматический откат!"
+            CONFIGS_SWAPPED=0
+            "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
+            exit 1
+        fi
+    fi
+
     if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -xtest </dev/null >/dev/null 2>&1; then
         log_fail "xkeen -xtest вернул ошибку — выполняю автоматический откат!"
+        CONFIGS_SWAPPED=0
         "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
         exit 1
     fi
     log_ok "Конфигурация применена и прошла xkeen -xtest."
+}
+
+swap_mihomo_and_mtest() {
+    mkdir -p "${AEGIS_OPT}/etc/mihomo/rule-set" "${AEGIS_OPT}/etc/mihomo/proxies"
+    chmod 700 "${AEGIS_OPT}/etc/mihomo/proxies"
+    chmod 755 "${AEGIS_OPT}/etc/mihomo/rule-set"
+
+    cp -p "${STAGE_MIHOMO}/config.yaml" "${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.$$"
+    chmod 600 "${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.$$"
+    mv -f "${AEGIS_OPT}/etc/mihomo/config.yaml.tmp.$$" "${AEGIS_OPT}/etc/mihomo/config.yaml"
+
+    for _sm_rf in "${STAGE_MIHOMO}/rule-set/"*; do
+        [ -e "$_sm_rf" ] || continue
+        [ -f "$_sm_rf" ] || continue
+        _sm_bn="$(basename "$_sm_rf")"
+        cp -p "$_sm_rf" "${AEGIS_OPT}/etc/mihomo/rule-set/${_sm_bn}.tmp.$$"
+        chmod 644 "${AEGIS_OPT}/etc/mihomo/rule-set/${_sm_bn}.tmp.$$"
+        mv -f "${AEGIS_OPT}/etc/mihomo/rule-set/${_sm_bn}.tmp.$$" "${AEGIS_OPT}/etc/mihomo/rule-set/${_sm_bn}"
+    done
+
+    for _sm_pf in "${STAGE_MIHOMO}/proxies/"*.yaml; do
+        [ -e "$_sm_pf" ] || continue
+        [ -f "$_sm_pf" ] || continue
+        _sm_pbn="$(basename "$_sm_pf")"
+        cp -p "$_sm_pf" "${AEGIS_OPT}/etc/mihomo/proxies/${_sm_pbn}.tmp.$$"
+        chmod 600 "${AEGIS_OPT}/etc/mihomo/proxies/${_sm_pbn}.tmp.$$"
+        mv -f "${AEGIS_OPT}/etc/mihomo/proxies/${_sm_pbn}.tmp.$$" "${AEGIS_OPT}/etc/mihomo/proxies/${_sm_pbn}"
+    done
+    for _sm_ep in "${AEGIS_OPT}/etc/mihomo/proxies/"*.yaml; do
+        [ -e "$_sm_ep" ] || continue
+        [ -f "$_sm_ep" ] || continue
+        chmod 600 "$_sm_ep"
+    done
+
+    if [ "$(detect_s05_core)" != "mihomo" ]; then
+        if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -mihomo </dev/null >/dev/null 2>&1; then
+            log_fail "xkeen -mihomo вернул ошибку — выполняю автоматический откат!"
+            CONFIGS_SWAPPED=0
+            "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
+            exit 1
+        fi
+    fi
+
+    if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -mtest </dev/null >/dev/null 2>&1; then
+        log_fail "xkeen -mtest вернул ошибку — выполняю автоматический откат!"
+        CONFIGS_SWAPPED=0
+        "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
+        exit 1
+    fi
+    log_ok "Конфигурация Mihomo применена (0600) и прошла xkeen -mtest."
 }
 
 # ---------------------------------------------------------------------------
@@ -2699,12 +3623,12 @@ start_canary_watchdog() {
         rm -f "$_scw_spid_file" 2>/dev/null || true
         [ -f "$_scw_arm" ] || exit 0
         XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || "${_scw_opt}/etc/init.d/S05xkeen" stop || true
-        if pidof xray >/dev/null 2>&1 || [ -s "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
+        if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
             rm -f "${_scw_tmp}/.xkeen/ready" "${_scw_opt}/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh"
             if [ -e "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
                 : > "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh"
             fi
-            killall -9 xray 2>/dev/null || true
+            killall -9 xray mihomo 2>/dev/null || true
             XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || true
         fi
         rm -f "$_scw_arm" "$_scw_pid" "$_scw_spid_file"
@@ -2725,6 +3649,7 @@ save_stage1_state() {
     mkdir -p "$STATE_DIR"
     chmod 700 "$STATE_DIR"
     jq -n \
+        --arg core "$BUNDLE_CORE" \
         --arg inbound "$BUNDLE_INBOUND" \
         --arg scope "$BUNDLE_SCOPE" \
         --arg cron "$BUNDLE_CRON" \
@@ -2732,6 +3657,7 @@ save_stage1_state() {
         --arg autoUpdate "$BUNDLE_AUTO_UPDATE" \
         --arg autoStart "$BUNDLE_AUTO_START" \
         '{
+            core: $core,
             inbound: $inbound,
             scope: $scope,
             cron: $cron,
@@ -2748,6 +3674,11 @@ save_stage1_state() {
 
 load_stage1_state() {
     if [ -s "${STATE_DIR}/state.json" ] && command -v jq >/dev/null 2>&1; then
+        _lss_core="$(jq -r '.core // "xray"' "${STATE_DIR}/state.json")"
+        case "$_lss_core" in
+            xray|mihomo) BUNDLE_CORE="$_lss_core" ;;
+            *) BUNDLE_CORE="xray" ;;
+        esac
         BUNDLE_INBOUND="$(jq -r '.inbound // "hybrid"' "${STATE_DIR}/state.json")"
         BUNDLE_SCOPE="$(jq -r '.scope // "device"' "${STATE_DIR}/state.json")"
         BUNDLE_CRON="$(jq -r '.cron // "17 4 * * *"' "${STATE_DIR}/state.json")"
@@ -2892,6 +3823,7 @@ run_pre_reboot_readiness_check() {
 
 do_commit() {
     disarm_canary
+    CONFIGS_SWAPPED=0
     load_stage1_state
     if [ -n "$BUNDLE_PATH" ] && [ "$BUNDLE_PARSED" -eq 0 ]; then
         read_bundle_stream
@@ -2940,6 +3872,7 @@ do_commit() {
 
 do_abort() {
     disarm_canary
+    CONFIGS_SWAPPED=0
     scrub_tree "$STATE_DIR"
     if [ -x "${AEGIS_OPT}/bin/aegis-xkeen-rollback" ]; then
         "${AEGIS_OPT}/bin/aegis-xkeen-rollback"
@@ -2953,15 +3886,23 @@ do_abort() {
 # Stage 1 Pipeline
 # ---------------------------------------------------------------------------
 run_stage1() {
-    # Record pre-run install state BEFORE install_xkeen_and_xray_if_needed mutates /opt
+    # Record pre-run install state BEFORE install_xkeen_and_core_if_needed mutates /opt
     PRERUN_WAS_INSTALLED="false"
     [ -x "${AEGIS_OPT}/sbin/xkeen" ] && PRERUN_WAS_INSTALLED="true"
+    PRERUN_PREV_CORE="$(detect_s05_core)"
     PRERUN_HAD_XKEEN_JSON="false"
     if [ -f "${AEGIS_OPT}/etc/xkeen/xkeen.json" ]; then
         PRERUN_HAD_XKEEN_JSON="true"
         cp -p "${AEGIS_OPT}/etc/xkeen/xkeen.json" "${WORK}/prerun_xkeen.json"
         chmod 600 "${WORK}/prerun_xkeen.json"
     fi
+    PRERUN_HAD_MIHOMO_CFG="false"
+    if [ -f "${AEGIS_OPT}/etc/mihomo/config.yaml" ]; then
+        PRERUN_HAD_MIHOMO_CFG="true"
+        cp -p "${AEGIS_OPT}/etc/mihomo/config.yaml" "${WORK}/prerun_mihomo_config.yaml"
+        chmod 600 "${WORK}/prerun_mihomo_config.yaml"
+    fi
+    PRERUN_SNAPSHOT_TAKEN=1
 
     _rs_have_bundle_tools=0
     if command -v jq >/dev/null 2>&1 && command -v base64 >/dev/null 2>&1 \
@@ -3013,13 +3954,18 @@ run_stage1() {
         fi
     fi
 
-    # Install XKeen + stable Xray if absent (fail-closed)
-    install_xkeen_and_xray_if_needed
+    # Install XKeen + stable target core (xray or mihomo+yq) if absent (fail-closed)
+    install_xkeen_and_core_if_needed
 
-    # Staged .dat SHA-256 + clean $STAGE_CFG + xray -test + 5s loopback SOCKS5 probe
+    # Staged config dry-run + isolated loopback SOCKS5 key probe (before touching live router configs)
     PROBE_WAN_IP=""
-    stage_dat_and_configs
-    probe_vless_key_loopback
+    if [ "$BUNDLE_CORE" = "mihomo" ]; then
+        stage_mihomo_and_configs
+        probe_mihomo_key_loopback
+    else
+        stage_dat_and_configs
+        probe_vless_key_loopback
+    fi
     # Measure router's direct WAN IPv4 (unaffected by LAN Policy0/XKeen) so dual-stack/rotating VPS re-runs verify cleanly
     if curl --noproxy '*' -4 -fsSL --connect-timeout 3 --max-time 5 https://ipv4.icanhazip.com \
         > "${WORK}/wan_ip.out" 2>/dev/null && [ -s "${WORK}/wan_ip.out" ]; then
@@ -3042,21 +3988,28 @@ run_stage1() {
     fi
 
     if [ "$MODE" = "guided" ]; then
-        ask_consent "Создать бэкап, применить конфиги Aegis и запустить XKeen с предохранителем ${AEGIS_CANARY_SECONDS}с?" \
+        ask_consent "Создать бэкап, применить конфиги Aegis (${BUNDLE_CORE}) и запустить XKeen с предохранителем ${AEGIS_CANARY_SECONDS}с?" \
             || die "Отменено пользователем — конфиги роутера не изменены."
     fi
 
-    # Atomic backup + install rollback & diag helpers + merge xkeen.json + swap + xtest
+    # Atomic backup + install rollback & diag helpers + merge xkeen.json + swap + live test
     create_atomic_backup
     install_rollback_helper
     install_diag_helper
     merge_xkeen_json
-    swap_dat_and_configs_and_xtest
+    CONFIGS_SWAPPED=1
+    CONFIGS_EVER_SWAPPED=1
+    if [ "$BUNDLE_CORE" = "mihomo" ]; then
+        swap_mihomo_and_mtest
+    else
+        swap_dat_and_configs_and_xtest
+    fi
 
     # Blackhole-guarded Policy-First engine
     _rs_prc=0
     ensure_policy_guard || _rs_prc=$?
     if [ "$_rs_prc" -eq 20 ]; then
+        CONFIGS_SWAPPED=0
         log_warn "Создайте политику «${POLICY_NAME}» с провайдером и тестовым устройством в веб-интерфейсе, затем запустите: xkeen -start"
         printf '__AEGIS_POLICY_MANUAL__\n'
         return 20
@@ -3083,10 +4036,1267 @@ run_stage1() {
 }
 
 # ---------------------------------------------------------------------------
+# PC-side OPKG/Entware bootstrap (--pc-bootstrap-opkg)
+# Strictly POSIX /bin/sh + standard macOS/Linux tools (NEVER invokes python3/jq).
+# ---------------------------------------------------------------------------
+pc_md5_stdin() {
+    if command -v md5sum >/dev/null 2>&1; then
+        md5sum | awk '{print tolower($1)}'
+    elif command -v md5 >/dev/null 2>&1; then
+        md5 -q | awk '{print tolower($1)}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -md5 | awk '{print tolower($NF)}'
+    else
+        return 1
+    fi
+}
+
+pc_sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print tolower($1)}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 | awk '{print tolower($1)}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 | awk '{print tolower($NF)}'
+    else
+        return 1
+    fi
+}
+
+pc_json_escape() {
+    printf '%s\n' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\r\n'
+}
+
+# Pure POSIX awk iterative JSON flattener: prints "<path>\t<value>" lines.
+# Handles minified/pretty JSON, nested objects/arrays, escapes, large ints, empty containers.
+pc_json_flatten() {
+    awk '
+    { buf = buf $0 "\n" }
+    END {
+        n = length(buf)
+        pos = 1
+        depth = 0
+        while (pos <= n) {
+            c = substr(buf, pos, 1)
+            if (c == " " || c == "\t" || c == "\r" || c == "\n") {
+                pos++
+                continue
+            }
+            if (c == "{") {
+                if (depth == 0) {
+                    cpath = ""
+                } else if (stype[depth] == "O") {
+                    cpath = spath[depth] "/" skey[depth]
+                    scount[depth]++
+                    sexpect[depth] = "M"
+                } else {
+                    cpath = spath[depth] "/" sidx[depth]
+                    sidx[depth]++
+                    scount[depth]++
+                    sexpect[depth] = "M"
+                }
+                depth++
+                stype[depth] = "O"
+                spath[depth] = cpath
+                sexpect[depth] = "K"
+                scount[depth] = 0
+                pos++
+                continue
+            }
+            if (c == "[") {
+                if (depth == 0) {
+                    cpath = ""
+                } else if (stype[depth] == "O") {
+                    cpath = spath[depth] "/" skey[depth]
+                    scount[depth]++
+                    sexpect[depth] = "M"
+                } else {
+                    cpath = spath[depth] "/" sidx[depth]
+                    sidx[depth]++
+                    scount[depth]++
+                    sexpect[depth] = "M"
+                }
+                depth++
+                stype[depth] = "A"
+                spath[depth] = cpath
+                sidx[depth] = 0
+                sexpect[depth] = "V"
+                scount[depth] = 0
+                pos++
+                continue
+            }
+            if (c == "}" || c == "]") {
+                if (depth > 0) {
+                    if (scount[depth] == 0 && spath[depth] != "") {
+                        printf "%s\t%s\n", spath[depth], (c == "}" ? "{}" : "[]")
+                    }
+                    depth--
+                }
+                pos++
+                continue
+            }
+            if (c == ":") {
+                if (depth > 0 && stype[depth] == "O" && sexpect[depth] == "C") {
+                    sexpect[depth] = "V"
+                }
+                pos++
+                continue
+            }
+            if (c == ",") {
+                if (depth > 0 && sexpect[depth] == "M") {
+                    sexpect[depth] = (stype[depth] == "O" ? "K" : "V")
+                }
+                pos++
+                continue
+            }
+            if (c == "\"") {
+                pos++
+                val = ""
+                while (pos <= n) {
+                    ch = substr(buf, pos, 1)
+                    if (ch == "\"") {
+                        pos++
+                        break
+                    }
+                    if (ch == "\\") {
+                        pos++
+                        if (pos > n) break
+                        ec = substr(buf, pos, 1)
+                        if (ec == "\"" || ec == "\\" || ec == "/") {
+                            val = val ec
+                        } else if (ec == "n" || ec == "t" || ec == "f") {
+                            val = val " "
+                        } else if (ec == "r" || ec == "b") {
+                            # drop CR/BS
+                        } else if (ec == "u") {
+                            val = val "\\u" substr(buf, pos + 1, 4)
+                            pos += 4
+                        } else {
+                            val = val ec
+                        }
+                        pos++
+                    } else {
+                        if (ch == "\t" || ch == "\n" || ch == "\r") {
+                            val = val " "
+                        } else {
+                            val = val ch
+                        }
+                        pos++
+                    }
+                }
+                if (depth > 0 && stype[depth] == "O" && sexpect[depth] == "K") {
+                    gsub(/[\t\/]/, "_", val)
+                    skey[depth] = val
+                    sexpect[depth] = "C"
+                } else {
+                    if (depth == 0) {
+                        vpath = "/"
+                    } else if (stype[depth] == "O") {
+                        vpath = spath[depth] "/" skey[depth]
+                        scount[depth]++
+                        sexpect[depth] = "M"
+                    } else {
+                        vpath = spath[depth] "/" sidx[depth]
+                        sidx[depth]++
+                        scount[depth]++
+                        sexpect[depth] = "M"
+                    }
+                    printf "%s\t%s\n", vpath, val
+                }
+                continue
+            }
+            # Bare scalar (number, true, false, null)
+            start = pos
+            while (pos <= n) {
+                ch = substr(buf, pos, 1)
+                if (ch == " " || ch == "\t" || ch == "\r" || ch == "\n" || ch == "," || ch == "}" || ch == "]") {
+                    break
+                }
+                pos++
+            }
+            val = substr(buf, start, pos - start)
+            if (depth == 0) {
+                vpath = "/"
+            } else if (stype[depth] == "O") {
+                vpath = spath[depth] "/" skey[depth]
+                scount[depth]++
+                sexpect[depth] = "M"
+            } else {
+                vpath = spath[depth] "/" sidx[depth]
+                sidx[depth]++
+                scount[depth]++
+                sexpect[depth] = "M"
+            }
+            printf "%s\t%s\n", vpath, val
+        }
+    }
+    ' "$1"
+}
+
+pc_json_get() {
+    _pjg_flat="$1"
+    _pjg_key="$2"
+    awk -F '\t' -v k="$_pjg_key" '$1 == k { print $2; exit }' "$_pjg_flat"
+}
+
+pc_rci_ls_has_entry() {
+    _plh_json="$1"
+    _plh_name="$2"
+    [ -s "$_plh_json" ] || return 1
+    pc_json_flatten "$_plh_json" | awk -F '\t' -v target="$_plh_name" '
+        BEGIN { found = 0; pat = "/entry/" target }
+        {
+            p = $1
+            v = $2
+            idx = index(p, pat)
+            if (idx > 0) {
+                after = substr(p, idx + length(pat), 1)
+                if (after == "" || after == "/") {
+                    found = 1
+                    exit
+                }
+            }
+            # Also support array-style entry list (e.g. .../entry/0 -> target)
+            if (p ~ /\/entry\/[0-9]+$/ && v == target) {
+                found = 1
+                exit
+            }
+        }
+        END { exit (found ? 0 : 1) }
+    '
+}
+
+pc_url_host() {
+    case "$1" in
+        \[*\]) printf '%s' "$1" ;;
+        *:*)   printf '[%s]' "$1" ;;
+        *)     printf '%s' "$1" ;;
+    esac
+}
+
+pc_ssh_port_open() {
+    _pso_h="$1"
+    _pso_p="$2"
+    _pso_rc=0
+    _pso_out="$(ssh -p "$_pso_p" \
+        -o BatchMode=yes \
+        -o ConnectTimeout=3 \
+        -o NumberOfPasswordPrompts=0 \
+        -o StrictHostKeyChecking=accept-new \
+        "root@${_pso_h}" true </dev/null 2>&1)" || _pso_rc=$?
+    if [ "$_pso_rc" -eq 0 ]; then
+        return 0
+    fi
+    if printf '%s\n' "$_pso_out" | grep -Eiq 'bad configuration option'; then
+        _pso_rc=0
+        _pso_out="$(ssh -p "$_pso_p" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=3 \
+            -o NumberOfPasswordPrompts=0 \
+            -o StrictHostKeyChecking=no \
+            "root@${_pso_h}" true </dev/null 2>&1)" || _pso_rc=$?
+        if [ "$_pso_rc" -eq 0 ]; then
+            return 0
+        fi
+    fi
+    if printf '%s\n' "$_pso_out" | grep -Eiq 'connection refused|timed out|no route to host|network is unreachable|connection reset|kex_exchange_identification|could not resolve'; then
+        return 1
+    fi
+    return 0
+}
+
+pc_extract_hdr() {
+    _peh_file="$1"
+    _peh_name="$(to_lower "$2"):"
+    tr -d '\r' < "$_peh_file" | awk -v hdr="$_peh_name" '
+        {
+            low = tolower($0)
+            if (index(low, hdr) == 1) {
+                val = substr($0, length(hdr) + 1)
+                sub(/^[[:space:]]+/, "", val)
+                sub(/[[:space:]]+$/, "", val)
+                res = val
+            }
+        }
+        END { printf "%s", res }
+    '
+}
+
+pc_probe_ndm_base() {
+    _pnb_base="$1"
+    _pnb_tls="$2"
+    _pnb_hdr="${PC_BOOT_TMP}/probe.hdr"
+    : > "$_pnb_hdr"
+    chmod 600 "$_pnb_hdr"
+    curl --noproxy '*' -sS ${_pnb_tls:+"$_pnb_tls"} \
+        --connect-timeout 3 --max-time 6 \
+        -D "$_pnb_hdr" -o /dev/null \
+        "${_pnb_base}/auth" 2>/dev/null || true
+    [ -n "$(pc_extract_hdr "$_pnb_hdr" "X-NDM-Challenge")" ]
+}
+
+pc_ndm_discover() {
+    if [ -n "${AEGIS_NDM_BASE_URL:-}" ]; then
+        NDM_BASE="${AEGIS_NDM_BASE_URL%/}"
+        case "$NDM_BASE" in
+            https://*) NDM_TLS_OPT="-k" ;;
+            *)         NDM_TLS_OPT="" ;;
+        esac
+        return 0
+    fi
+    _pnd_uh="$(pc_url_host "$PC_HOST")"
+    if pc_probe_ndm_base "http://${_pnd_uh}" ""; then
+        NDM_BASE="http://${_pnd_uh}"
+        NDM_TLS_OPT=""
+        return 0
+    fi
+    if pc_probe_ndm_base "https://${_pnd_uh}" "-k"; then
+        NDM_BASE="https://${_pnd_uh}"
+        NDM_TLS_OPT="-k"
+        return 0
+    fi
+    if pc_probe_ndm_base "https://${_pnd_uh}:8443" "-k"; then
+        NDM_BASE="https://${_pnd_uh}:8443"
+        NDM_TLS_OPT="-k"
+        return 0
+    fi
+    die "Веб-API роутера (${PC_HOST}) не отвечает (не найден заголовок X-NDM-Challenge). Проверьте адрес роутера и доступность веб-панели."
+}
+
+# Single NDMS /auth challenge-response attempt using NDM_LOGIN and NDM_PASS.
+# Returns: 0 on HTTP 200, 2 on HTTP 401/403 (bad credentials), 1 on transport/protocol error.
+pc_ndm_auth_once() {
+    _pao_jar="${PC_BOOT_TMP}/jar"
+    _pao_hdr="${PC_BOOT_TMP}/hdr"
+    _pao_req="${PC_BOOT_TMP}/auth.json"
+    : > "$_pao_jar"
+    : > "$_pao_hdr"
+    : > "$_pao_req"
+    chmod 600 "$_pao_jar" "$_pao_hdr" "$_pao_req"
+
+    _pao_get_code="$(curl --noproxy '*' -sS ${NDM_TLS_OPT:+"$NDM_TLS_OPT"} \
+        --connect-timeout 3 --max-time 6 \
+        -D "$_pao_hdr" -c "$_pao_jar" -b "$_pao_jar" \
+        -o /dev/null -w '%{http_code}' \
+        "${NDM_BASE}/auth" 2>/dev/null || printf '000')"
+
+    if [ "$_pao_get_code" = "200" ]; then
+        return 0
+    fi
+    _pao_realm="$(pc_extract_hdr "$_pao_hdr" "X-NDM-Realm")"
+    _pao_chal="$(pc_extract_hdr "$_pao_hdr" "X-NDM-Challenge")"
+    if [ -z "$_pao_chal" ]; then
+        return 1
+    fi
+
+    _pao_md5="$(printf '%s:%s:%s' "$NDM_LOGIN" "$_pao_realm" "$NDM_PASS" | pc_md5_stdin)" \
+        || die "Не найден инструмент MD5 (md5/md5sum/openssl)."
+    _pao_sha="$(printf '%s%s' "$_pao_chal" "$_pao_md5" | pc_sha256_stdin)" \
+        || die "Не найден инструмент SHA-256 (shasum/sha256sum/openssl)."
+
+    _pao_login_esc="$(pc_json_escape "$NDM_LOGIN")"
+    printf '{"login":"%s","password":"%s"}' "$_pao_login_esc" "$_pao_sha" > "$_pao_req"
+    chmod 600 "$_pao_req"
+
+    _pao_post_code="$(curl --noproxy '*' -sS ${NDM_TLS_OPT:+"$NDM_TLS_OPT"} \
+        --connect-timeout 3 --max-time 6 \
+        -H 'Content-Type: application/json' \
+        -b "$_pao_jar" -c "$_pao_jar" \
+        --data-binary "@${_pao_req}" \
+        -o /dev/null -w '%{http_code}' \
+        "${NDM_BASE}/auth" 2>/dev/null || printf '000')"
+    : > "$_pao_req"
+
+    if [ "$_pao_post_code" = "200" ]; then
+        return 0
+    fi
+    if [ "$_pao_post_code" = "401" ] || [ "$_pao_post_code" = "403" ]; then
+        return 2
+    fi
+    return 1
+}
+
+pc_ndm_login() {
+    _pnl_env=0
+    _pnl_max=2
+    if [ -n "${AEGIS_NDM_LOGIN:-}" ] && [ -n "${AEGIS_NDM_PASS:-}" ]; then
+        NDM_LOGIN="$AEGIS_NDM_LOGIN"
+        NDM_PASS="$AEGIS_NDM_PASS"
+        _pnl_env=1
+        _pnl_max=1
+    fi
+
+    _pnl_try=1
+    while [ "$_pnl_try" -le "$_pnl_max" ]; do
+        if [ "$_pnl_env" -eq 0 ]; then
+            _pnl_def="${NDM_LOGIN:-${AEGIS_NDM_LOGIN:-admin}}"
+            if [ -t 0 ] && [ -r /dev/tty ]; then
+                printf 'Логин веб-панели роутера [%s]: ' "$_pnl_def" >/dev/tty
+                _pnl_in=""
+                IFS= read -r _pnl_in </dev/tty || die "Ввод логина прерван."
+                NDM_LOGIN="${_pnl_in:-$_pnl_def}"
+                printf 'Пароль веб-панели роутера (%s@%s): ' "$NDM_LOGIN" "$PC_HOST" >/dev/tty
+                STTY_ECHO_OFF=1
+                stty -echo </dev/tty 2>/dev/null || true
+                _pnl_pw=""
+                _pnl_ok=1
+                IFS= read -r _pnl_pw </dev/tty || _pnl_ok=0
+                stty echo </dev/tty 2>/dev/null || true
+                STTY_ECHO_OFF=0
+                printf '\n' >/dev/tty
+                [ "$_pnl_ok" -eq 1 ] || die "Ввод пароля прерван."
+                NDM_PASS="$_pnl_pw"
+            else
+                printf 'Логин веб-панели роутера [%s]: ' "$_pnl_def" >&2
+                _pnl_in=""
+                IFS= read -r _pnl_in || die "Ввод логина прерван (нет TTY; задайте AEGIS_NDM_LOGIN и AEGIS_NDM_PASS)."
+                NDM_LOGIN="${_pnl_in:-$_pnl_def}"
+                printf 'Пароль веб-панели роутера (%s@%s): ' "$NDM_LOGIN" "$PC_HOST" >&2
+                _pnl_pw=""
+                _pnl_ok=1
+                if [ -t 0 ]; then
+                    STTY_ECHO_OFF=1
+                    stty -echo 2>/dev/null || true
+                fi
+                IFS= read -r _pnl_pw || _pnl_ok=0
+                if [ "$STTY_ECHO_OFF" -eq 1 ]; then
+                    stty echo 2>/dev/null || true
+                    STTY_ECHO_OFF=0
+                fi
+                printf '\n' >&2
+                [ "$_pnl_ok" -eq 1 ] || die "Ввод пароля прерван."
+                NDM_PASS="$_pnl_pw"
+            fi
+        fi
+
+        _pnl_rc=0
+        pc_ndm_auth_once || _pnl_rc=$?
+        if [ "$_pnl_rc" -eq 0 ]; then
+            return 0
+        fi
+        if [ "$_pnl_rc" -eq 2 ]; then
+            log_warn "Неверный логин или пароль веб-панели (попытка ${_pnl_try}/${_pnl_max})."
+            if [ "$_pnl_try" -ge "$_pnl_max" ]; then
+                die "Авторизация в веб-API роутера отклонена (HTTP 401). Остановлено до срабатывания блокировки NDMS."
+            fi
+        else
+            die "Веб-API роутера (${NDM_BASE}/auth) не вернул корректный X-NDM-Challenge."
+        fi
+        _pnl_try=$((_pnl_try + 1))
+    done
+    die "Не удалось авторизоваться в веб-API роутера."
+}
+
+pc_rci_get() {
+    _prg_path="$1"
+    _prg_out="$2"
+    : > "$_prg_out"
+    chmod 600 "$_prg_out"
+    _prg_code="$(curl --noproxy '*' -sS ${NDM_TLS_OPT:+"$NDM_TLS_OPT"} \
+        --connect-timeout 3 --max-time 10 \
+        -b "${PC_BOOT_TMP}/jar" -c "${PC_BOOT_TMP}/jar" \
+        -o "$_prg_out" -w '%{http_code}' \
+        "${NDM_BASE}${_prg_path}" 2>/dev/null || printf '000')"
+    [ "$_prg_code" = "200" ]
+}
+
+pc_rci_post() {
+    _prp_path="$1"
+    _prp_json="$2"
+    _prp_out="$3"
+    _prp_req="${PC_BOOT_TMP}/rci_req.json"
+    : > "$_prp_out"
+    printf '%s' "$_prp_json" > "$_prp_req"
+    chmod 600 "$_prp_out" "$_prp_req"
+    _prp_code="$(curl --noproxy '*' -sS ${NDM_TLS_OPT:+"$NDM_TLS_OPT"} \
+        --connect-timeout 3 --max-time 15 \
+        -H 'Content-Type: application/json' \
+        -b "${PC_BOOT_TMP}/jar" -c "${PC_BOOT_TMP}/jar" \
+        --data-binary "@${_prp_req}" \
+        -o "$_prp_out" -w '%{http_code}' \
+        "${NDM_BASE}${_prp_path}" 2>/dev/null || printf '000')"
+    [ "$_prp_code" = "200" ] || return 1
+    if [ -s "$_prp_out" ] && pc_json_flatten "$_prp_out" | awk -F '\t' '$1 ~ /\/status$/ && tolower($2) == "error" { f=1; exit } END { exit (f ? 0 : 1) }'; then
+        return 1
+    fi
+    return 0
+}
+
+pc_rci_parse_one() {
+    _ppo_cmd="$1"
+    _ppo_out="$2"
+    _ppo_esc="$(pc_json_escape "$_ppo_cmd")"
+    pc_rci_post "/rci/" "[{\"parse\":\"${_ppo_esc}\"}]" "$_ppo_out"
+}
+
+pc_ask_consent() {
+    _pac_prompt="$1"
+    if [ "${AEGIS_AUTO_COMPONENTS:-0}" = "1" ]; then
+        return 0
+    fi
+    _pac_ans=""
+    if [ -t 0 ] && [ -r /dev/tty ]; then
+        printf '%s [y/N]: ' "$_pac_prompt" >/dev/tty
+        IFS= read -r _pac_ans </dev/tty || _pac_ans=""
+    else
+        printf '%s [y/N]: ' "$_pac_prompt" >&2
+        IFS= read -r _pac_ans || _pac_ans=""
+    fi
+    case "$_pac_ans" in
+        y|Y|yes|YES|д|Д|да|ДА) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Volume selection from flattened /rci/ls TSV.
+# Args: <ls_flat_file> <req_disk> <cfg_disk>
+# Output:
+#   OK<tab><disk_name><tab><ftp_vol><tab><fstype><tab><free_bytes>
+#   ERR_REQ_MISSING<tab><req_disk>
+#   ERR_REQ_INVALID<tab><vol><tab><fstype><tab><mounted><tab><free_bytes>
+#   ERR_NONE<tab><bad_fs_list>
+pc_select_volume() {
+    awk -F '\t' -v req_raw="$2" -v cfg_raw="$3" '
+    function norm_base(x) {
+        sub(/[\/:]+$/, "", x)
+        return x
+    }
+    function fs_prio(fs) {
+        if (fs == "ext4") return 4
+        if (fs == "ext3") return 3
+        if (fs == "ext2") return 2
+        if (fs == "ubifs") return 1
+        return 0
+    }
+    function fs_min_bytes(fs) {
+        if (fs == "ubifs") return 94371840
+        return 104857600
+    }
+    function is_safe_label(lbl) {
+        return (lbl != "" && lbl ~ /^[A-Za-z0-9._-]+$/)
+    }
+    function calc_ftp_vol(v, lbl, uid, vb) {
+        if (v == "storage:" || vb == "storage") return ""
+        if (is_safe_label(lbl)) return lbl
+        if (is_safe_label(uid)) return uid
+        if (is_safe_label(vb)) return vb
+        return ""
+    }
+    function calc_auto_disk(v, lbl, uid, vb) {
+        if (v == "storage:" || vb == "storage") return "storage:"
+        if (is_safe_label(lbl)) return lbl ":"
+        if (is_safe_label(uid)) return uid ":"
+        if (is_safe_label(vb)) return vb ":"
+        return ""
+    }
+    {
+        p = $1
+        val = $2
+        eidx = index(p, "/entry/")
+        if (eidx > 0) {
+            rest = substr(p, eidx + 7)
+            sl = index(rest, "/")
+            if (sl > 1) {
+                vol = substr(rest, 1, sl - 1)
+                fld = substr(rest, sl + 1)
+                if (!(vol in seen)) {
+                    seen[vol] = 1
+                    order[++nvol] = vol
+                }
+                prop[vol, fld] = val
+            }
+        }
+    }
+    END {
+        req_b = norm_base(req_raw)
+        cfg_b = norm_base(cfg_raw)
+
+        req_found = 0
+        cfg_ok = 0
+        best_ext_prio = -1
+        best_ext_free = -1
+        best_ext_v = ""
+        storage_ok = 0
+        storage_v = ""
+        bad_fs = ""
+
+        for (i = 1; i <= nvol; i++) {
+            v = order[i]
+            vt = prop[v, "type"]
+            if (vt != "" && vt != "V") continue
+            if (vt == "" && substr(v, length(v), 1) != ":") continue
+
+            vfs = tolower(prop[v, "fstype"])
+            vmnt = tolower(prop[v, "mounted"])
+            vfree = prop[v, "free"] + 0
+            vlbl = prop[v, "label"]
+            vuid = prop[v, "uuid"]
+            vb = norm_base(v)
+            is_mnt = (vmnt == "yes" || vmnt == "true")
+            pr = fs_prio(vfs)
+            minb = fs_min_bytes(vfs)
+            ok = (is_mnt && pr > 0 && vfree >= minb)
+
+            if (vfs ~ /^(ntfs|vfat|fat|fat16|fat32|exfat|msdos|hfs|hfsplus|apfs)$/) {
+                if (bad_fs == "") bad_fs = vfs
+                else if (index("," bad_fs ",", "," vfs ",") == 0) bad_fs = bad_fs "," vfs
+            }
+
+            if (req_b != "") {
+                if (vb == req_b || (vlbl != "" && vlbl == req_b) || (vuid != "" && vuid == req_b)) {
+                    req_found = 1
+                    dn = (is_safe_label(req_b) ? (req_b ":") : calc_auto_disk(v, vlbl, vuid, vb))
+                    if (ok && dn != "") {
+                        fv = calc_ftp_vol(v, vlbl, vuid, vb)
+                        printf "OK\t%s\t%s\t%s\t%.0f\n", dn, fv, vfs, vfree
+                        exit
+                    } else {
+                        printf "ERR_REQ_INVALID\t%s\t%s\t%s\t%.0f\n", v, vfs, vmnt, vfree
+                        exit
+                    }
+                }
+                continue
+            }
+
+            if (cfg_b != "" && !cfg_ok) {
+                if (vb == cfg_b || (vlbl != "" && vlbl == cfg_b) || (vuid != "" && vuid == cfg_b)) {
+                    cand_dn = (is_safe_label(cfg_b) ? (cfg_b ":") : calc_auto_disk(v, vlbl, vuid, vb))
+                    if (ok && cand_dn != "") {
+                        cfg_ok = 1
+                        cfg_dn = cand_dn
+                        cfg_fv = calc_ftp_vol(v, vlbl, vuid, vb)
+                        cfg_fs = vfs
+                        cfg_fr = vfree
+                    }
+                }
+            }
+
+            if (ok && pr >= 2 && calc_auto_disk(v, vlbl, vuid, vb) != "") {
+                if (pr > best_ext_prio || (pr == best_ext_prio && vfree > best_ext_free)) {
+                    best_ext_prio = pr
+                    best_ext_free = vfree
+                    best_ext_v = v
+                }
+            } else if (ok && (v == "storage:" || vb == "storage") && vfs == "ubifs") {
+                storage_ok = 1
+                storage_v = v
+            }
+        }
+
+        if (req_b != "") {
+            if (!req_found) {
+                printf "ERR_REQ_MISSING\t%s:\n", req_b
+            }
+            exit
+        }
+        if (cfg_ok) {
+            printf "OK\t%s\t%s\t%s\t%.0f\n", cfg_dn, cfg_fv, cfg_fs, cfg_fr
+            exit
+        }
+        if (best_ext_v != "") {
+            v = best_ext_v
+            vb = norm_base(v)
+            dn = calc_auto_disk(v, prop[v, "label"], prop[v, "uuid"], vb)
+            fv = calc_ftp_vol(v, prop[v, "label"], prop[v, "uuid"], vb)
+            printf "OK\t%s\t%s\t%s\t%.0f\n", dn, fv, tolower(prop[v, "fstype"]), prop[v, "free"] + 0
+            exit
+        }
+        if (storage_ok) {
+            printf "OK\tstorage:\t\tubifs\t%.0f\n", prop[storage_v, "free"] + 0
+            exit
+        }
+        printf "ERR_NONE\t%s\n", bad_fs
+    }
+    ' "$1"
+}
+
+pc_print_log_progress() {
+    _plp_log="${PC_BOOT_TMP}/log.json"
+    _plp_req="${PC_BOOT_TMP}/log_req.json"
+    _plp_tail="${PC_BOOT_TMP}/log.tail"
+    _plp_seen="${PC_BOOT_TMP}/log.seen"
+    _plp_cur="${PC_BOOT_TMP}/log.cur"
+    touch "$_plp_seen"
+    chmod 600 "$_plp_seen"
+    : > "$_plp_log"
+    printf '%s' '[{"parse":"show log"}]' > "$_plp_req"
+    chmod 600 "$_plp_log" "$_plp_req"
+
+    # NDMS 5.2+ returns HTTP 404 on GET /rci/show/log and ~1 MB on POST /rci/ parse "show log".
+    # Query directly via curl (never pc_rci_post/pc_json_flatten) and parse only the 64 KB tail.
+    _plp_have=0
+    _plp_code="$(curl --noproxy '*' -sS ${NDM_TLS_OPT:+"$NDM_TLS_OPT"} \
+        --connect-timeout 3 --max-time 15 \
+        -H 'Content-Type: application/json' \
+        -b "${PC_BOOT_TMP}/jar" -c "${PC_BOOT_TMP}/jar" \
+        --data-binary "@${_plp_req}" \
+        -o "$_plp_log" -w '%{http_code}' \
+        "${NDM_BASE}/rci/" 2>/dev/null || printf '000')"
+    if [ "$_plp_code" = "200" ] && [ -s "$_plp_log" ]; then
+        if head -c 4096 "$_plp_log" | LC_ALL=C awk '
+            { buf = buf $0 "\n" }
+            END {
+                lbuf = tolower(buf)
+                has_log = match(buf, /"log"[ \t\r\n]*:/)
+                log_pos = has_log ? RSTART : 0
+                has_err = match(lbuf, /"status"[ \t\r\n]*:[ \t\r\n]*"error"/)
+                err_pos = has_err ? RSTART : 0
+                if (has_err && (!has_log || err_pos < log_pos)) exit 1
+                if (has_log) exit 0
+                has_status = match(lbuf, /"status"[ \t\r\n]*:/)
+                if (!has_status && (buf ~ /"(ident|message)"[ \t\r\n]*:/ || buf ~ /installer:|npkg|Opkg::Manager/)) exit 0
+                exit 1
+            }
+        '; then
+            _plp_have=1
+        fi
+    fi
+    if [ "$_plp_have" -eq 0 ]; then
+        if ! pc_rci_get "/rci/show/log" "$_plp_log" || [ ! -s "$_plp_log" ]; then
+            return 0
+        fi
+    fi
+
+    _plp_size="$(wc -c < "$_plp_log" | tr -d '[:space:]')"
+    case "$_plp_size" in *[!0-9]*|"") _plp_size=0 ;; esac
+    _plp_sliced=0
+    [ "$_plp_size" -gt 65536 ] && _plp_sliced=1
+    tail -c 65536 "$_plp_log" > "$_plp_tail"
+    chmod 600 "$_plp_tail"
+
+    # Streaming O(N) POSIX awk over the 64 KB tail (supports pretty multi-line and compact JSON).
+    LC_ALL=C awk -v sliced="$_plp_sliced" '
+        BEGIN {
+            RS = "}"
+        }
+        function unescape(s,    out, p, ch) {
+            if (index(s, "\\") == 0) return s
+            out = ""
+            while ((p = index(s, "\\")) > 0) {
+                out = out substr(s, 1, p - 1)
+                ch = substr(s, p + 1, 1)
+                if (ch == "\"" || ch == "\\" || ch == "/") out = out ch
+                else if (ch == "n" || ch == "t" || ch == "f") out = out " "
+                else if (ch == "r" || ch == "b") { }
+                else if (ch == "u") { out = out "\\u" substr(s, p + 2, 4); s = substr(s, p + 6); continue }
+                else out = out ch
+                s = substr(s, p + 2)
+            }
+            return out s
+        }
+        function has_unclosed_quote(s,    t) {
+            t = s
+            gsub(/\\./, "", t)
+            gsub(/[^"]/, "", t)
+            return (length(t) % 2 == 1)
+        }
+        function parse_obj(rec,    s, tok, val, pending, cur_ident, cur_msg, cur_status, line, raw_n, i, raws) {
+            s = rec
+            pending = ""
+            cur_ident = ""
+            cur_msg = ""
+            cur_status = 0
+            raw_n = 0
+            while (length(s) > 0) {
+                if (!match(s, /"([^"\\]|\\.)*"|\{/)) break
+                tok = substr(s, RSTART, RLENGTH)
+                s = substr(s, RSTART + RLENGTH)
+                if (tok == "{") {
+                    if (!cur_status && cur_msg != "") {
+                        line = (cur_ident != "" ? cur_ident ": " cur_msg : cur_msg)
+                        if (line ~ /installer:|npkg|Opkg::Manager/) print line
+                    }
+                    cur_ident = ""
+                    cur_msg = ""
+                    cur_status = 0
+                    pending = ""
+                    continue
+                }
+                val = unescape(substr(tok, 2, length(tok) - 2))
+                if (s ~ /^[ \t\r\n]*:/) {
+                    sub(/^[ \t\r\n]*:[ \t\r\n]*/, "", s)
+                    if (val == "ident" || val == "message" || val == "status") {
+                        pending = val
+                    } else {
+                        pending = ""
+                    }
+                    if (s ~ /^\[/) {
+                        pending = ""
+                    }
+                } else {
+                    if (pending == "ident") {
+                        cur_ident = val
+                        pending = ""
+                    } else if (pending == "message") {
+                        cur_msg = val
+                        pending = ""
+                    } else if (pending == "status") {
+                        cur_status = 1
+                        pending = ""
+                    } else if (!cur_status && val ~ /installer:|npkg|Opkg::Manager/) {
+                        raws[++raw_n] = val
+                    }
+                }
+            }
+            if (!cur_status && cur_msg != "") {
+                line = (cur_ident != "" ? cur_ident ": " cur_msg : cur_msg)
+                if (line ~ /installer:|npkg|Opkg::Manager/) print line
+            }
+            if (!cur_status) {
+                for (i = 1; i <= raw_n; i++) print raws[i]
+            }
+        }
+        {
+            rec = $0
+            if (sliced == 1 && NR == 1) {
+                if (length(rec) > 4096) {
+                    if (match(rec, /"[ \t\r\n]*,/)) {
+                        rec = substr(rec, RSTART + RLENGTH)
+                    } else {
+                        next
+                    }
+                } else {
+                    next
+                }
+            }
+            if (carry != "") {
+                rec = carry "}" rec
+                carry = ""
+            } else if (rec !~ /installer|npkg|Opkg::Manager/) {
+                next
+            }
+            if (index(rec, "{") > 0 && has_unclosed_quote(rec)) {
+                if (length(rec) < 8192) {
+                    carry = rec
+                    next
+                }
+            }
+            parse_obj(rec)
+        }
+        END {
+            if (carry != "") parse_obj(carry)
+        }
+    ' "$_plp_tail" > "$_plp_cur"
+    chmod 600 "$_plp_cur"
+
+    _plp_latest="$(LC_ALL=C awk -v sf="$_plp_seen" '
+        BEGIN {
+            while ((getline ln < sf) > 0) seen[ln] = 1
+            close(sf)
+        }
+        $0 != "" && !($0 in seen) {
+            seen[$0] = 1
+            print $0 >> sf
+            latest = $0
+        }
+        END {
+            close(sf)
+            if (latest != "") print latest
+        }
+    ' "$_plp_cur")"
+    if [ -n "$_plp_latest" ]; then
+        log_info "Журнал роутера: ${_plp_latest}"
+    fi
+}
+
+pc_fetch_version_and_components() {
+    _pvc_json="${PC_BOOT_TMP}/version.json"
+    _pvc_flat="${PC_BOOT_TMP}/version.flat"
+    if ! pc_rci_get "/rci/show/version" "$_pvc_json" || [ ! -s "$_pvc_json" ]; then
+        return 1
+    fi
+    pc_json_flatten "$_pvc_json" > "$_pvc_flat"
+
+    PC_ARCH="$(pc_json_get "$_pvc_flat" "/arch")"
+    PC_MODEL="$(pc_json_get "$_pvc_flat" "/model")"
+    [ -n "$PC_MODEL" ] || PC_MODEL="$(pc_json_get "$_pvc_flat" "/device")"
+    [ -n "$PC_MODEL" ] || PC_MODEL="$(pc_json_get "$_pvc_flat" "/title")"
+    PC_RELEASE="$(pc_json_get "$_pvc_flat" "/release")"
+    PC_COMPS="$(pc_json_get "$_pvc_flat" "/ndw/components")"
+    [ -n "$PC_COMPS" ] || PC_COMPS="$(pc_json_get "$_pvc_flat" "/components")"
+
+    PC_MISSING_COMPS=""
+    case ",${PC_COMPS}," in
+        *,opkg,*) ;;
+        *) PC_MISSING_COMPS="opkg" ;;
+    esac
+    case ",${PC_COMPS}," in
+        *,opkg-kmod-netfilter,*) ;;
+        *) PC_MISSING_COMPS="${PC_MISSING_COMPS:+${PC_MISSING_COMPS} }opkg-kmod-netfilter" ;;
+    esac
+    return 0
+}
+
+run_pc_bootstrap_opkg() {
+    [ -n "$PC_HOST" ] || die "Для --pc-bootstrap-opkg требуется параметр --host <адрес>."
+    case "$PC_PORT" in
+        *[!0-9]*|"") die "Некорректный порт --port: ${PC_PORT}." ;;
+    esac
+    command -v ssh >/dev/null 2>&1 || die "Не найден ssh."
+    command -v curl >/dev/null 2>&1 || die "Не найден curl."
+    command -v tar >/dev/null 2>&1 || die "Не найден tar."
+
+    # Step A — SSH Port Fork Probe (Branch A: OPKG already running)
+    if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+        return 0
+    fi
+
+    # Private 0700 temp directory (scrubbed & removed by cleanup_exit trap)
+    PC_BOOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aegis-opkg.XXXXXX")" \
+        || die "Не удалось создать временный каталог."
+    chmod 700 "$PC_BOOT_TMP"
+
+    # Step B — NDM Web-API /auth Discovery & Login
+    log_info "SSH Entware (${PC_HOST}:${PC_PORT}) не отвечает — подключаюсь к веб-API роутера (${PC_HOST}) для запуска/установки OPKG..."
+    pc_ndm_discover
+    pc_ndm_login
+    log_ok "Подключение к веб-API роутера (${NDM_BASE}) выполнено."
+
+    # Step C — Architecture & Firmware Components
+    pc_fetch_version_and_components \
+        || die "Не удалось получить /rci/show/version от веб-API роутера."
+    log_info "Роутер: ${PC_MODEL:-Keenetic/Netcraze}, NDMS ${PC_RELEASE:-?}, arch=${PC_ARCH:-?}."
+
+    case "$PC_ARCH" in
+        aarch64)
+            _tar_name="aarch64-installer.tar.gz"
+            _tar_url="https://bin.entware.net/aarch64-k3.10/installer/aarch64-installer.tar.gz"
+            ;;
+        mipsel)
+            _tar_name="mipsel-installer.tar.gz"
+            _tar_url="https://bin.entware.net/mipselsf-k3.4/installer/mipsel-installer.tar.gz"
+            ;;
+        mips)
+            _tar_name="mips-installer.tar.gz"
+            _tar_url="https://bin.entware.net/mipssf-k3.4/installer/mips-installer.tar.gz"
+            ;;
+        *)
+            die "Неподдерживаемая архитектура роутера для автоустановки Entware: ${PC_ARCH:-unknown}."
+            ;;
+    esac
+    if [ -n "${AEGIS_ENTWARE_URL_OVERRIDE:-}" ]; then
+        _tar_url="$AEGIS_ENTWARE_URL_OVERRIDE"
+    fi
+    if [ -z "$_tar_url" ] || [ "$(printf '%s' "$_tar_url" | LC_ALL=C tr -d '\041-\176' | wc -c | tr -d '[:space:]')" != "0" ]; then
+        die "Некорректный URL архива Entware (запрещены пробелы и управляющие символы)."
+    fi
+    case "$_tar_url" in
+        https://*|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost:*|http://localhost/*) ;;
+        *)
+            die "Неподдерживаемая схема URL архива Entware (требуется https://): ${_tar_url}"
+            ;;
+    esac
+
+    if [ -n "$PC_MISSING_COMPS" ]; then
+        log_warn "Отсутствуют компоненты прошивки: ${PC_MISSING_COMPS}."
+        if pc_ask_consent "Установить недостающие компоненты (${PC_MISSING_COMPS}) через веб-API роутера (потребуется перезагрузка)?"; then
+            _comp_json="["
+            _comp_sep=""
+            for _mc in $PC_MISSING_COMPS; do
+                _comp_json="${_comp_json}${_comp_sep}{\"parse\":\"components install ${_mc}\"}"
+                _comp_sep=","
+            done
+            _comp_json="${_comp_json}${_comp_sep}{\"parse\":\"components commit\"}]"
+            log_info "Отправляю запрос на установку компонентов (${PC_MISSING_COMPS}) и перезагрузку роутера..."
+            pc_rci_post "/rci/" "$_comp_json" "${PC_BOOT_TMP}/comp.json" \
+                || die "Не удалось запустить установку компонентов через /rci/."
+
+            _reb_max="${AEGIS_REBOOT_TIMEOUT:-240}"
+            case "$_reb_max" in *[!0-9]*|"") _reb_max=240 ;; esac
+            _reb_step="${AEGIS_REBOOT_POLL_STEP:-3}"
+            case "$_reb_step" in *[!0-9]*|"") _reb_step=3 ;; esac
+            _reb_start="$(date +%s 2>/dev/null || printf 0)"
+            case "$_reb_start" in *[!0-9]*|"") _reb_start=0 ;; esac
+            _reb_el=0
+            _reb_auth_fails=0
+            _comp_ready=0
+            log_info "Ожидаю обновления компонентов и возврата роутера (до ${_reb_max}с)..."
+            while [ "$_reb_el" -lt "$_reb_max" ]; do
+                _reb_arc=0
+                pc_ndm_auth_once || _reb_arc=$?
+                if [ "$_reb_arc" -eq 0 ]; then
+                    _reb_auth_fails=0
+                    if pc_fetch_version_and_components && [ -z "$PC_MISSING_COMPS" ]; then
+                        _comp_ready=1
+                        break
+                    fi
+                elif [ "$_reb_arc" -eq 2 ]; then
+                    _reb_auth_fails=$((_reb_auth_fails + 1))
+                    if [ "$_reb_auth_fails" -ge 2 ]; then
+                        die "Авторизация в веб-API роутера отклонена после перезагрузки (HTTP 401/403). Остановлено до срабатывания блокировки NDMS."
+                    fi
+                fi
+                _reb_now="$(date +%s 2>/dev/null || printf 0)"
+                case "$_reb_now" in *[!0-9]*|"") _reb_now=0 ;; esac
+                if [ "$_reb_start" -gt 0 ] && [ "$_reb_now" -ge "$_reb_start" ]; then
+                    _reb_el=$((_reb_now - _reb_start))
+                    [ "$_reb_el" -ge "$_reb_max" ] && break
+                fi
+                sleep "$_reb_step"
+                _reb_now="$(date +%s 2>/dev/null || printf 0)"
+                case "$_reb_now" in *[!0-9]*|"") _reb_now=0 ;; esac
+                if [ "$_reb_start" -gt 0 ] && [ "$_reb_now" -ge "$_reb_start" ]; then
+                    _reb_el=$((_reb_now - _reb_start))
+                else
+                    _reb_el=$((_reb_el + _reb_step))
+                fi
+            done
+            if [ "$_comp_ready" -ne 1 ]; then
+                log_fail "Компоненты (${PC_MISSING_COMPS}) не появились за ${_reb_max}с."
+                log_info "Установите компоненты вручную: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
+                exit 1
+            fi
+            log_ok "Компоненты прошивки (opkg, opkg-kmod-netfilter) установлены."
+        else
+            log_fail "Требуются компоненты прошивки: ${PC_MISSING_COMPS}."
+            log_info "Установите их в веб-интерфейсе роутера: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
+            exit 1
+        fi
+    else
+        log_ok "Компоненты прошивки opkg и opkg-kmod-netfilter установлены."
+    fi
+
+    # Step D — Smart Volume Selection (GET /rci/ls + GET /rci/opkg)
+    pc_rci_get "/rci/ls" "${PC_BOOT_TMP}/ls.json" \
+        || die "Не удалось получить список разделов /rci/ls."
+    pc_json_flatten "${PC_BOOT_TMP}/ls.json" > "${PC_BOOT_TMP}/ls.flat"
+
+    _cfg_disk=""
+    if pc_rci_get "/rci/opkg" "${PC_BOOT_TMP}/opkg.json" && [ -s "${PC_BOOT_TMP}/opkg.json" ]; then
+        pc_json_flatten "${PC_BOOT_TMP}/opkg.json" > "${PC_BOOT_TMP}/opkg.flat"
+        _cfg_disk="$(pc_json_get "${PC_BOOT_TMP}/opkg.flat" "/disk/name")"
+        [ -n "$_cfg_disk" ] || _cfg_disk="$(pc_json_get "${PC_BOOT_TMP}/opkg.flat" "/disk")"
+        if [ "$_cfg_disk" = "null" ] || [ "$_cfg_disk" = "{}" ]; then
+            _cfg_disk=""
+        fi
+    fi
+
+    _sel_line="$(pc_select_volume "${PC_BOOT_TMP}/ls.flat" "$PC_DISK" "$_cfg_disk")"
+    _sel_status="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $1}')"
+    case "$_sel_status" in
+        OK)
+            _sel_disk="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $2}')"
+            _ftp_vol="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $3}')"
+            _sel_fs="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $4}')"
+            _sel_free="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $5}')"
+            _sel_mb="$(awk -v b="$_sel_free" 'BEGIN { printf "%.0f", b / 1048576 }')"
+            log_ok "Выбран раздел для OPKG: ${_sel_disk} (${_sel_fs}, свободно ${_sel_mb} МБ)."
+            ;;
+        ERR_REQ_MISSING)
+            _req_d="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $2}')"
+            die "Указанный раздел --disk ${_req_d} не найден в /rci/ls."
+            ;;
+        ERR_REQ_INVALID)
+            _inv_v="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $2}')"
+            _inv_fs="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $3}')"
+            _inv_mnt="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $4}')"
+            _inv_fr="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $5}')"
+            _inv_mb="$(awk -v b="$_inv_fr" 'BEGIN { printf "%.0f", b / 1048576 }')"
+            die "Раздел ${_inv_v} не подходит для OPKG (ФС=${_inv_fs:-?}, mounted=${_inv_mnt:-?}, свободно ${_inv_mb} МБ; требуется ext4/ext3/ext2 >= 100 МБ или ubifs >= 90 МБ)."
+            ;;
+        *)
+            _bad_fs="$(printf '%s\n' "$_sel_line" | awk -F '\t' '{print $2}')"
+            if [ -n "$_bad_fs" ]; then
+                die "Найден USB-накопитель с неподдерживаемой ФС (${_bad_fs}), а встроенной памяти storage: недостаточно (< 90 МБ). Отформатируйте USB-диск в ext4 (>= 100 МБ) и повторите запуск."
+            fi
+            die "Не найден подходящий раздел для OPKG: подключите USB-накопитель с разделом ext4 (>= 100 МБ) или освободите встроенную память storage: (>= 90 МБ)."
+            ;;
+    esac
+
+    # Step E — Sub-branch B1 (Safe Fast Re-Attach) vs Sub-branch B2 (Fresh Install)
+    _initd_json="${PC_BOOT_TMP}/ls_initd.json"
+    pc_rci_parse_one "ls ${_sel_disk}/etc/init.d" "$_initd_json" || true
+
+    if [ "$PC_FORCE_INSTALL" -eq 0 ] \
+       && pc_rci_ls_has_entry "$_initd_json" "rc.unslung" \
+       && pc_rci_ls_has_entry "$_initd_json" "S51dropbear" \
+       && ! pc_rci_ls_has_entry "$_initd_json" "doinstall"; then
+        log_info "На разделе ${_sel_disk} уже найден установленный Entware — подключаю раздел без перезаписи данных..."
+        _d_esc="$(pc_json_escape "$_sel_disk")"
+        pc_rci_post "/rci/" "[{\"parse\":\"opkg disk ${_d_esc}/\"},{\"parse\":\"opkg initrc /opt/etc/init.d/rc.unslung\"},{\"parse\":\"system configuration save\"}]" "${PC_BOOT_TMP}/reattach.json" \
+            || die "Не удалось подключить раздел ${_sel_disk} для OPKG через /rci/."
+
+        _rw_max="${AEGIS_REATTACH_WAIT:-20}"
+        case "$_rw_max" in *[!0-9]*|"") _rw_max=20 ;; esac
+        _rw_step="${AEGIS_REATTACH_STEP:-2}"
+        case "$_rw_step" in *[!0-9]*|"") _rw_step=2 ;; esac
+        _rw_start="$(date +%s 2>/dev/null || printf 0)"
+        case "$_rw_start" in *[!0-9]*|"") _rw_start=0 ;; esac
+        _rw_el=0
+        while :; do
+            if pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                log_ok "Entware (OPKG) запущен на ${PC_HOST}:${PC_PORT}."
+                return 0
+            fi
+            _rw_now="$(date +%s 2>/dev/null || printf 0)"
+            case "$_rw_now" in *[!0-9]*|"") _rw_now=0 ;; esac
+            if [ "$_rw_start" -gt 0 ] && [ "$_rw_now" -ge "$_rw_start" ]; then
+                _rw_el=$((_rw_now - _rw_start))
+            fi
+            if [ "$_rw_el" -ge "$_rw_max" ]; then
+                break
+            fi
+            sleep "$_rw_step"
+            if [ "$_rw_start" -eq 0 ] || [ "$_rw_now" -lt "$_rw_start" ]; then
+                _rw_el=$((_rw_el + _rw_step))
+            fi
+        done
+        log_warn "Существующий Entware не поднял SSH — выполняю чистую установку через install/..."
+    fi
+
+    # Sub-branch B2 — Fresh Entware Deployment
+    pc_rci_parse_one "mkdir ${_sel_disk}/install" "${PC_BOOT_TMP}/mkdir_inst.json" || true
+
+    _b2_triggered=0
+    _url_host="$(pc_url_host "$PC_HOST")"
+    _ftp_port="${AEGIS_FTP_PORT:-21}"
+
+    # Delivery 1 — FTP upload into <DISK>/install/ (skipped for storage: or AEGIS_SKIP_FTP=1)
+    if [ "$_sel_disk" != "storage:" ] && [ "${AEGIS_SKIP_FTP:-0}" != "1" ] && [ -n "$_ftp_vol" ]; then
+        _ftp_cfg="${PC_BOOT_TMP}/ftp.cfg"
+        : > "$_ftp_cfg"
+        chmod 600 "$_ftp_cfg"
+        printf 'user = "%s:%s"\n' "$(pc_json_escape "$NDM_LOGIN")" "$(pc_json_escape "$NDM_PASS")" > "$_ftp_cfg"
+
+        if curl --noproxy '*' -fsS -I -K "$_ftp_cfg" --connect-timeout 3 --max-time 6 \
+            "ftp://${_url_host}:${_ftp_port}/" >/dev/null 2>&1; then
+            log_info "FTP роутера доступен — скачиваю архив Entware (${_tar_name})..."
+            _tar_file="${PC_BOOT_TMP}/${_tar_name}"
+            case "$_tar_url" in
+                http://127.0.0.1*|http://localhost*)
+                    curl --noproxy '*' -fsSL --max-time 120 -o "$_tar_file" "$_tar_url" \
+                        || die "Не удалось скачать архив Entware (${_tar_url})."
+                    ;;
+                *)
+                    curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 -o "$_tar_file" "$_tar_url" \
+                        || die "Не удалось скачать архив Entware (${_tar_url})."
+                    ;;
+            esac
+
+            _min_tar="${AEGIS_MIN_TAR_BYTES:-1000000}"
+            case "$_min_tar" in *[!0-9]*|"") _min_tar=1000000 ;; esac
+            _tar_bytes="$(wc -c < "$_tar_file" | tr -d '[:space:]')"
+            case "$_tar_bytes" in *[!0-9]*|"") _tar_bytes=0 ;; esac
+            if [ "$_tar_bytes" -lt "$_min_tar" ] || [ "$_tar_bytes" -gt 25000000 ]; then
+                die "Некорректный размер архива ${_tar_name}: ${_tar_bytes} байт (ожидалось ${_min_tar}..25000000)."
+            fi
+            if ! tar -ztf "$_tar_file" > "${PC_BOOT_TMP}/tar.list" 2>/dev/null \
+               || ! grep -Eq '^(\./)?etc/init\.d/doinstall$' "${PC_BOOT_TMP}/tar.list" \
+               || ! grep -Eq '^(\./)?bin/install$' "${PC_BOOT_TMP}/tar.list"; then
+                die "Архив ${_tar_name} повреждён или не содержит etc/init.d/doinstall и bin/install."
+            fi
+
+            log_info "Загружаю ${_tar_name} на ${_sel_disk}/install/ по FTP..."
+            if curl --noproxy '*' -fsS -K "$_ftp_cfg" --ftp-create-dirs --max-time 60 \
+                -T "$_tar_file" "ftp://${_url_host}:${_ftp_port}/${_ftp_vol}/install/${_tar_name}" >/dev/null 2>&1; then
+                pc_rci_parse_one "ls ${_sel_disk}/install" "${PC_BOOT_TMP}/ls_inst.json" || true
+                if pc_rci_ls_has_entry "${PC_BOOT_TMP}/ls_inst.json" "$_tar_name"; then
+                    log_ok "Архив ${_tar_name} загружен и подтверждён в ${_sel_disk}/install/."
+                    pc_rci_parse_one "no opkg disk" "${PC_BOOT_TMP}/no_disk.json" || true
+                    sleep 1
+                    pc_rci_parse_one "opkg disk ${_sel_disk}/" "${PC_BOOT_TMP}/set_disk.json" \
+                        || die "Не удалось запустить распаковку Entware (opkg disk ${_sel_disk}/)."
+                    _b2_triggered=1
+                else
+                    log_warn "Файл ${_tar_name} не обнаружен в ${_sel_disk}/install/ после FTP — перехожу на онлайн-установку NDMS."
+                fi
+            else
+                log_warn "Не удалось загрузить архив по FTP — перехожу на онлайн-установку NDMS."
+            fi
+        fi
+        : > "$_ftp_cfg"
+    fi
+
+    # Delivery 2 — Native NDMS Online URL Install over HTTP /rci/
+    if [ "$_b2_triggered" -eq 0 ]; then
+        log_info "Запускаю установку Entware на ${_sel_disk}/ силами NDMS (${_tar_name})..."
+        pc_rci_parse_one "no opkg disk" "${PC_BOOT_TMP}/no_disk.json" || true
+        sleep 1
+        pc_rci_parse_one "opkg disk ${_sel_disk}/ ${_tar_url}" "${PC_BOOT_TMP}/set_disk.json" \
+            || die "Не удалось запустить онлайн-установку Entware (opkg disk ${_sel_disk}/ ${_tar_url})."
+    fi
+
+    # Readiness Poll (up to AEGIS_INSTALL_TIMEOUT, default 150s, 3s step, wall-clock bounded)
+    _inst_max="${AEGIS_INSTALL_TIMEOUT:-150}"
+    case "$_inst_max" in *[!0-9]*|"") _inst_max=150 ;; esac
+    _inst_step="${AEGIS_INSTALL_POLL_STEP:-3}"
+    case "$_inst_step" in *[!0-9]*|"") _inst_step=3 ;; esac
+    _inst_start="$(date +%s 2>/dev/null || printf 0)"
+    case "$_inst_start" in *[!0-9]*|"") _inst_start=0 ;; esac
+    _inst_el=0
+    _inst_ready=0
+
+    log_info "Ожидаю завершения распаковки Entware и запуска SSH на ${PC_HOST}:${PC_PORT} (до ${_inst_max}с)..."
+    while :; do
+        pc_print_log_progress
+        _poll_json="${PC_BOOT_TMP}/ls_poll.json"
+        if pc_rci_parse_one "ls ${_sel_disk}/etc/init.d" "$_poll_json" \
+           && pc_rci_ls_has_entry "$_poll_json" "rc.unslung" \
+           && pc_rci_ls_has_entry "$_poll_json" "S51dropbear" \
+           && ! pc_rci_ls_has_entry "$_poll_json" "doinstall" \
+           && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+            _inst_ready=1
+            break
+        fi
+        _inst_now="$(date +%s 2>/dev/null || printf 0)"
+        case "$_inst_now" in *[!0-9]*|"") _inst_now=0 ;; esac
+        if [ "$_inst_start" -gt 0 ] && [ "$_inst_now" -ge "$_inst_start" ]; then
+            _inst_el=$((_inst_now - _inst_start))
+        fi
+        if [ "$_inst_el" -ge "$_inst_max" ]; then
+            break
+        fi
+        sleep "$_inst_step"
+        if [ "$_inst_start" -eq 0 ] || [ "$_inst_now" -lt "$_inst_start" ]; then
+            _inst_el=$((_inst_el + _inst_step))
+        fi
+    done
+
+    if [ "$_inst_ready" -ne 1 ]; then
+        die "Истёк таймаут ожидания установки Entware (${_inst_max}с). Проверьте системный журнал роутера и повторите попытку."
+    fi
+
+    pc_rci_post "/rci/" '[{"parse":"opkg initrc /opt/etc/init.d/rc.unslung"},{"parse":"system configuration save"}]' "${PC_BOOT_TMP}/save.json" \
+        || log_warn "Не удалось сохранить opkg initrc через /rci/ — проверьте настройки OPKG в веб-интерфейсе."
+    log_ok "Entware (OPKG) установлен и запущен на ${PC_HOST}:${PC_PORT}! Пароль SSH для root по умолчанию: keenetic"
+    return 0
+}
+
+# ---------------------------------------------------------------------------
 # CLI Argument Parser & Entrypoint
 # ---------------------------------------------------------------------------
 while [ $# -gt 0 ]; do
     case "$1" in
+        --pc-bootstrap-opkg)
+            PC_BOOTSTRAP_OPKG=1
+            ;;
+        --host)
+            [ $# -ge 2 ] || die "Для --host требуется адрес роутера."
+            PC_HOST="$2"
+            shift
+            ;;
+        --host=*)
+            PC_HOST="${1#--host=}"
+            ;;
+        --port)
+            [ $# -ge 2 ] || die "Для --port требуется номер порта."
+            PC_PORT="$2"
+            shift
+            ;;
+        --port=*)
+            PC_PORT="${1#--port=}"
+            ;;
+        --disk)
+            [ $# -ge 2 ] || die "Для --disk требуется имя раздела."
+            PC_DISK="$2"
+            shift
+            ;;
+        --disk=*)
+            PC_DISK="${1#--disk=}"
+            ;;
+        --force-opkg-install)
+            PC_FORCE_INSTALL=1
+            ;;
         --lazy)
             MODE="lazy"
             ;;
@@ -3127,6 +5337,11 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+if [ "$PC_BOOTSTRAP_OPKG" -eq 1 ]; then
+    run_pc_bootstrap_opkg
+    exit 0
+fi
+
 acquire_lock
 init_workdir
 
@@ -3153,6 +5368,7 @@ fi
 if [ "$TWO_PHASE" -eq 1 ] && [ "$STAGE1" -eq 1 ]; then
     # Hand off armed canary + running XKeen to caller's Phase-2 (--commit / --abort)
     CANARY_HANDOFF=1
+    CONFIGS_SWAPPED=0
     [ -n "$PROBE_WAN_IP" ] && printf '__AEGIS_WAN_IP__=%s\n' "$PROBE_WAN_IP"
     [ -n "$PROBE_VPN_IP" ] && printf '__AEGIS_VPN_IP__=%s\n' "$PROBE_VPN_IP"
     printf '__AEGIS_STAGE1_OK__\n'
