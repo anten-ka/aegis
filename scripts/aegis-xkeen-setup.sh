@@ -75,6 +75,8 @@ PC_HOST=""
 PC_PORT="222"
 PC_DISK=""
 PC_FORCE_INSTALL=0
+PC_SSH_HOSTKEY_CHANGED=0
+PC_SSH_LAST_OUT=""
 NDM_BASE=""
 NDM_TLS_OPT=""
 NDM_LOGIN=""
@@ -838,24 +840,49 @@ parse_ndms_version_parts() {
 
 extract_rci_token_from_ndmc() {
     _ert_out="$1"
-    _ert_val="$(printf '%s\n' "$_ert_out" | awk '
-        /[Vv]alue[[:space:]]*:/ {
-            sub(/^[^:]*:[[:space:]]*/, "", $0)
-            gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
-            print $0
+    printf '%s\n' "$_ert_out" | LC_ALL=C awk '
+        function is_tok(s, minlen) {
+            if (length(s) < minlen) return 0
+            if (s !~ /^[A-Za-z0-9._~+\/=-]+$/) return 0
+            if (tolower(s) ~ /error/) return 0
+            return 1
+        }
+        found {
+            gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, "", $0)
+            if ($0 == "") next
+            if (is_tok($0, 16)) {
+                printf "%s", $0
+            }
+            done = 1
             exit
         }
-    ')"
-    if [ -z "$_ert_val" ]; then
-        _ert_val="$(printf '%s\n' "$_ert_out" | awk '
-            /^[[:space:]]*[A-Za-z0-9._~+\/=-]{16,}[[:space:]]*$/ {
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
-                print $0
+        /^[[:space:]]*[Vv]alue[[:space:]]*:/ {
+            seen_val = 1
+            sub(/^[^:]*:[[:space:]]*/, "", $0)
+            gsub(/[[:space:]\r]+$/, "", $0)
+            if ($0 != "") {
+                if (is_tok($0, 1)) {
+                    printf "%s", $0
+                }
+                done = 1
                 exit
             }
-        ')"
-    fi
-    printf '%s' "$_ert_val"
+            found = 1
+            next
+        }
+        !seen_val && fallback == "" {
+            line = $0
+            gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, "", line)
+            if (is_tok(line, 16)) {
+                fallback = line
+            }
+        }
+        END {
+            if (!done && !seen_val && fallback != "") {
+                printf "%s", fallback
+            }
+        }
+    '
 }
 
 preflight_checks_1_to_6() {
@@ -4274,35 +4301,348 @@ pc_url_host() {
     esac
 }
 
-pc_ssh_port_open() {
-    _pso_h="$1"
-    _pso_p="$2"
-    _pso_rc=0
-    _pso_out="$(ssh -p "$_pso_p" \
-        -o BatchMode=yes \
-        -o ConnectTimeout=3 \
-        -o NumberOfPasswordPrompts=0 \
-        -o StrictHostKeyChecking=accept-new \
-        "root@${_pso_h}" true </dev/null 2>&1)" || _pso_rc=$?
-    if [ "$_pso_rc" -eq 0 ]; then
-        return 0
+pc_has_ctrl_chars() {
+    [ "$(printf '%s' "$1" | LC_ALL=C tr -cd '\001-\037\177' | wc -c | tr -d '[:space:]')" != "0" ]
+}
+
+pc_normalize_host() {
+    _pnh="$1"
+    case "$_pnh" in
+        \[*\])
+            _pnh="${_pnh#\[}"
+            _pnh="${_pnh%\]}"
+            ;;
+    esac
+    case "$_pnh" in
+        ""|-*|*[[:space:]]*|*\[*|*\]*) return 1 ;;
+    esac
+    if pc_has_ctrl_chars "$_pnh"; then
+        return 1
     fi
-    if printf '%s\n' "$_pso_out" | grep -Eiq 'bad configuration option'; then
-        _pso_rc=0
-        _pso_out="$(ssh -p "$_pso_p" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=3 \
-            -o NumberOfPasswordPrompts=0 \
-            -o StrictHostKeyChecking=no \
-            "root@${_pso_h}" true </dev/null 2>&1)" || _pso_rc=$?
-        if [ "$_pso_rc" -eq 0 ]; then
-            return 0
-        fi
+    printf '%s' "$_pnh"
+}
+
+pc_normalize_port() {
+    _pnp="$1"
+    case "$_pnp" in
+        *[!0-9]*|"") return 1 ;;
+    esac
+    _pnp="$(printf '%s' "$_pnp" | LC_ALL=C awk '{ sub(/^0+/, ""); print ($0 == "" ? "0" : $0) }')"
+    if [ "${#_pnp}" -gt 5 ] || [ "$_pnp" -lt 1 ] || [ "$_pnp" -gt 65535 ]; then
+        return 1
     fi
-    if printf '%s\n' "$_pso_out" | grep -Eiq 'connection refused|timed out|no route to host|network is unreachable|connection reset|kex_exchange_identification|could not resolve'; then
+    printf '%s' "$_pnp"
+}
+
+pc_validate_known_hosts_file() {
+    _vkh="$1"
+    case "$_vkh" in
+        *\"*) return 1 ;;
+    esac
+    if pc_has_ctrl_chars "$_vkh"; then
         return 1
     fi
     return 0
+}
+
+pc_effective_home() {
+    if [ -n "${HOME:-}" ]; then
+        printf '%s' "$HOME"
+        return 0
+    fi
+    _peh_uid="$(id -u 2>/dev/null || true)"
+    _peh_dir=""
+    if [ -n "$_peh_uid" ]; then
+        if command -v getent >/dev/null 2>&1; then
+            _peh_dir="$(getent passwd "$_peh_uid" 2>/dev/null | awk -F: 'NR==1 { print $6 }')"
+        fi
+        if [ -z "$_peh_dir" ] && [ -r /etc/passwd ]; then
+            _peh_dir="$(awk -F: -v uid="$_peh_uid" '$3 == uid { print $6; exit }' /etc/passwd 2>/dev/null || true)"
+        fi
+        if [ -z "$_peh_dir" ] && command -v dscacheutil >/dev/null 2>&1; then
+            _peh_dir="$(dscacheutil -q user -a uid "$_peh_uid" 2>/dev/null | awk '/^dir:[[:space:]]*/ { sub(/^dir:[[:space:]]*/, ""); print; exit }')"
+        fi
+    fi
+    printf '%s' "$_peh_dir"
+}
+
+pc_effective_home_dir() {
+    _phd="$(pc_effective_home)"
+    while [ -n "$_phd" ] && [ "${_phd%/}" != "$_phd" ]; do
+        _phd="${_phd%/}"
+    done
+    printf '%s' "$_phd"
+}
+
+pc_ensure_ssh_dir() {
+    if [ -n "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        pc_validate_known_hosts_file "$AEGIS_KNOWN_HOSTS_FILE" || return 1
+        _esd_parent="$(dirname -- "$AEGIS_KNOWN_HOSTS_FILE" 2>/dev/null || true)"
+        if [ -n "$_esd_parent" ] && [ ! -d "$_esd_parent" ]; then
+            mkdir -p -- "$_esd_parent" 2>/dev/null || true
+        fi
+        return 0
+    fi
+    _esd_home="$(pc_effective_home_dir)"
+    if [ -n "$_esd_home" ]; then
+        _esd_ssh_dir="${_esd_home}/.ssh"
+        if [ ! -d "$_esd_ssh_dir" ]; then
+            mkdir -p -- "$_esd_ssh_dir" 2>/dev/null || true
+            chmod 700 -- "$_esd_ssh_dir" 2>/dev/null || true
+        fi
+    fi
+    return 0
+}
+
+pc_clear_known_host_file() {
+    _ckf_file="$1"
+    _ckf_h="$2"
+    _ckf_p="$3"
+    [ -n "$_ckf_file" ] && [ -f "$_ckf_file" ] || return 0
+    if [ "$_ckf_p" = "22" ]; then
+        ssh-keygen -f "$_ckf_file" -R "$_ckf_h" >/dev/null 2>&1 || true
+        ssh-keygen -f "$_ckf_file" -R "[${_ckf_h}]:22" >/dev/null 2>&1 || true
+    else
+        ssh-keygen -f "$_ckf_file" -R "[${_ckf_h}]:${_ckf_p}" >/dev/null 2>&1 || true
+    fi
+}
+
+pc_clear_known_host() {
+    _ckh_h="$(pc_normalize_host "${1:-}")" || return 0
+    _ckh_p="$(pc_normalize_port "${2:-}")" || return 0
+    _ckh_extra="${3:-}"
+    command -v ssh-keygen >/dev/null 2>&1 || return 0
+
+    if [ -n "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        pc_validate_known_hosts_file "$AEGIS_KNOWN_HOSTS_FILE" || return 1
+        pc_clear_known_host_file "$AEGIS_KNOWN_HOSTS_FILE" "$_ckh_h" "$_ckh_p"
+        return 0
+    fi
+
+    # Clear OpenSSH default (getpwuid()->pw_dir/.ssh/known_hosts) even if $HOME differs
+    if [ "$_ckh_p" = "22" ]; then
+        ssh-keygen -R "$_ckh_h" >/dev/null 2>&1 || true
+        ssh-keygen -R "[${_ckh_h}]:22" >/dev/null 2>&1 || true
+    else
+        ssh-keygen -R "[${_ckh_h}]:${_ckh_p}" >/dev/null 2>&1 || true
+    fi
+
+    _ckh_home="$(pc_effective_home_dir)"
+    if [ -n "$_ckh_home" ]; then
+        pc_clear_known_host_file "${_ckh_home}/.ssh/known_hosts" "$_ckh_h" "$_ckh_p"
+    fi
+
+    if [ -n "$_ckh_extra" ] && [ -n "$_ckh_home" ]; then
+        if ! pc_has_ctrl_chars "$_ckh_extra"; then
+            case "$_ckh_extra" in
+                */) ;;
+                *)
+                    _ckh_dir="$(dirname -- "$_ckh_extra" 2>/dev/null || true)"
+                    _ckh_base="$(basename -- "$_ckh_extra" 2>/dev/null || true)"
+                    case "$_ckh_base" in
+                        ""|.|..|*/*) ;;
+                        *)
+                            _ckh_real_home="$(cd -- "$_ckh_home" 2>/dev/null && pwd -P || true)"
+                            while [ -n "$_ckh_real_home" ] && [ "${_ckh_real_home%/}" != "$_ckh_real_home" ]; do
+                                _ckh_real_home="${_ckh_real_home%/}"
+                            done
+                            _ckh_real_dir="$(cd -- "$_ckh_dir" 2>/dev/null && pwd -P || true)"
+                            if [ -n "$_ckh_real_home" ] && [ -n "$_ckh_real_dir" ]; then
+                                _ckh_cand="${_ckh_real_dir%/}/${_ckh_base}"
+                                if [ -f "$_ckh_cand" ] && [ ! -L "$_ckh_cand" ] \
+                                   && [ "$_ckh_cand" != "${_ckh_real_home}/.ssh/known_hosts" ] \
+                                   && _CKH_CAND="$_ckh_cand" _CKH_HOME="$_ckh_real_home" LC_ALL=C awk 'BEGIN { exit (index(ENVIRON["_CKH_CAND"], ENVIRON["_CKH_HOME"] "/") == 1 ? 0 : 1) }'; then
+                                    pc_clear_known_host_file "$_ckh_cand" "$_ckh_h" "$_ckh_p"
+                                fi
+                            fi
+                            ;;
+                    esac
+                    ;;
+            esac
+        fi
+    fi
+}
+
+pc_known_host_in_file() {
+    _khf_file="$1"
+    _khf_h="$2"
+    _khf_p="$3"
+    [ -n "$_khf_file" ] && [ -f "$_khf_file" ] || return 1
+    if [ "$_khf_p" = "22" ]; then
+        ssh-keygen -f "$_khf_file" -F "$_khf_h" >/dev/null 2>&1 && return 0
+        ssh-keygen -f "$_khf_file" -F "[${_khf_h}]:22" >/dev/null 2>&1 && return 0
+    else
+        ssh-keygen -f "$_khf_file" -F "[${_khf_h}]:${_khf_p}" >/dev/null 2>&1 && return 0
+    fi
+    return 1
+}
+
+pc_known_host_present() {
+    _khp_h="$1"
+    _khp_p="$2"
+    command -v ssh-keygen >/dev/null 2>&1 || return 0
+    if [ -n "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        pc_known_host_in_file "$AEGIS_KNOWN_HOSTS_FILE" "$_khp_h" "$_khp_p"
+        return $?
+    fi
+    if [ "$_khp_p" = "22" ]; then
+        ssh-keygen -F "$_khp_h" >/dev/null 2>&1 && return 0
+        ssh-keygen -F "[${_khp_h}]:22" >/dev/null 2>&1 && return 0
+    else
+        ssh-keygen -F "[${_khp_h}]:${_khp_p}" >/dev/null 2>&1 && return 0
+    fi
+    _khp_home="$(pc_effective_home_dir)"
+    if [ -n "$_khp_home" ]; then
+        pc_known_host_in_file "${_khp_home}/.ssh/known_hosts" "$_khp_h" "$_khp_p" && return 0
+        pc_known_host_in_file "${_khp_home}/.ssh/known_hosts2" "$_khp_h" "$_khp_p" && return 0
+    fi
+    return 1
+}
+
+pc_ssh_probe_exec() {
+    _ppe_h="$1"
+    _ppe_p="$2"
+    _ppe_kh_opt="$3"
+    _ppe_hk_opt="$4"
+    set -- -p "$_ppe_p"
+    if [ -n "$_ppe_kh_opt" ]; then
+        set -- "$@" -o "$_ppe_kh_opt"
+    fi
+    set -- "$@" -o BatchMode=yes -o ConnectTimeout=3 -o NumberOfPasswordPrompts=0
+    if [ -n "$_ppe_hk_opt" ]; then
+        set -- "$@" -o "$_ppe_hk_opt"
+    fi
+    ssh "$@" "root@${_ppe_h}" true </dev/null 2>&1
+}
+
+pc_ssh_port_open() {
+    _pso_h="$(pc_normalize_host "${1:-}")" || return 1
+    _pso_p="$(pc_normalize_port "${2:-}")" || return 1
+    PC_SSH_HOSTKEY_CHANGED=0
+    PC_SSH_LAST_OUT=""
+    pc_ensure_ssh_dir || return 1
+
+    _pso_kh_opt=""
+    if [ -n "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        case "$AEGIS_KNOWN_HOSTS_FILE" in
+            *[[:space:]]*)
+                _pso_kh_opt="UserKnownHostsFile=\"${AEGIS_KNOWN_HOSTS_FILE}\""
+                ;;
+            *)
+                _pso_kh_opt="UserKnownHostsFile=${AEGIS_KNOWN_HOSTS_FILE}"
+                ;;
+        esac
+    fi
+
+    _pso_rc=0
+    _pso_out="$(pc_ssh_probe_exec "$_pso_h" "$_pso_p" "$_pso_kh_opt" "StrictHostKeyChecking=accept-new")" || _pso_rc=$?
+    PC_SSH_LAST_OUT="$_pso_out"
+
+    if [ "$_pso_rc" -ne 0 ] && printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'bad configuration option|unsupported option'; then
+        _pso_rc=0
+        if pc_known_host_present "$_pso_h" "$_pso_p"; then
+            _pso_out="$(pc_ssh_probe_exec "$_pso_h" "$_pso_p" "$_pso_kh_opt" "StrictHostKeyChecking=yes")" || _pso_rc=$?
+        else
+            _pso_out="$(pc_ssh_probe_exec "$_pso_h" "$_pso_p" "$_pso_kh_opt" "StrictHostKeyChecking=no")" || _pso_rc=$?
+        fi
+        PC_SSH_LAST_OUT="$_pso_out"
+    fi
+
+    if [ "$_pso_rc" -ne 0 ] && printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'connection refused|timed out|no route to host|network is unreachable|connection reset|kex_exchange_identification|could not resolve'; then
+        return 1
+    fi
+    if printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed'; then
+        PC_SSH_HOSTKEY_CHANGED=1
+    fi
+    return 0
+}
+
+pc_extract_offending_file() {
+    printf '%s\n' "$1" | LC_ALL=C awk '
+        /Offending[[:space:]]+.*[[:space:]]+in[[:space:]]+.*:[0-9]+[[:space:]\r]*$/ {
+            if (sub(/^.*Offending[[:space:]]+([^[:space:]]+[[:space:]]+)?key([[:space:]]+for[[:space:]]+[^[:space:]]+)?[[:space:]]+in[[:space:]]+/, "", $0) == 0) {
+                sub(/^.*Offending[[:space:]]+.*[[:space:]]+in[[:space:]]+/, "", $0)
+            }
+            sub(/:[0-9]+[[:space:]\r]*$/, "", $0)
+            print $0
+            exit
+        }
+    '
+}
+
+pc_resolve_changed_known_host() {
+    _rck_h="$1"
+    _rck_p="$2"
+    _rck_out="$3"
+    _rck_clean="$(pc_normalize_host "$_rck_h")" || die "Некорректный адрес роутера: ${_rck_h}"
+    _rck_p="$(pc_normalize_port "$_rck_p")" || die "Некорректный порт роутера: ${_rck_p}"
+    if [ "$_rck_p" = "22" ]; then
+        _rck_lbl="$_rck_clean"
+    else
+        _rck_lbl="[${_rck_clean}]:${_rck_p}"
+    fi
+    _rck_fp="$(printf '%s\n' "$_rck_out" | LC_ALL=C awk '
+        match($0, /SHA256:[^[:space:]\r]+/) {
+            fp = substr($0, RSTART, RLENGTH)
+            sub(/\.+$/, "", fp)
+            print fp
+            exit
+        }
+    ')"
+    _rck_off="$(pc_extract_offending_file "$_rck_out")"
+    log_warn "SSH-ключ роутера ${_rck_lbl} изменился (обычно после переустановки OPKG/Entware)."
+    [ -n "$_rck_fp" ] && log_info "Новый отпечаток: ${_rck_fp}"
+
+    _rck_ok=0
+    case "${AEGIS_ACCEPT_CHANGED_HOSTKEY:-}" in
+        1)
+            _rck_ok=1
+            ;;
+        0)
+            _rck_ok=0
+            ;;
+        *)
+            _rck_ans=""
+            _rck_read_rc=0
+            if [ -t 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+                printf 'Обновить запись %s в known_hosts и продолжить? [Y/n]: ' "$_rck_lbl" >/dev/tty
+                IFS= read -r _rck_ans </dev/tty || _rck_read_rc=$?
+            else
+                printf 'Обновить запись %s в known_hosts и продолжить? [Y/n]: ' "$_rck_lbl" >&2
+                IFS= read -r _rck_ans || _rck_read_rc=$?
+            fi
+            _rck_ans="$(printf '%s' "$_rck_ans" | LC_ALL=C awk '{ gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, ""); print }')"
+            if [ "$_rck_read_rc" -eq 0 ]; then
+                case "$_rck_ans" in
+                    ""|y|Y|yes|YES|д|Д|да|ДА) _rck_ok=1 ;;
+                esac
+            else
+                case "$_rck_ans" in
+                    y|Y|yes|YES|д|Д|да|ДА) _rck_ok=1 ;;
+                esac
+            fi
+            ;;
+    esac
+
+    if [ "$_rck_ok" -ne 1 ]; then
+        die "Обновление SSH-ключа отклонено. Для ручного сброса выполните: ssh-keygen -R '${_rck_lbl}'"
+    fi
+
+    pc_clear_known_host "$_rck_clean" "$_rck_p" "$_rck_off"
+    _rck_probe_rc=0
+    pc_ssh_port_open "$_rck_clean" "$_rck_p" || _rck_probe_rc=$?
+    if [ "$_rck_probe_rc" -eq 0 ] && [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ] && [ -z "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        _rck_off2="$(pc_extract_offending_file "$PC_SSH_LAST_OUT")"
+        if [ -n "$_rck_off2" ] && [ "$_rck_off2" != "$_rck_off" ]; then
+            pc_clear_known_host "$_rck_clean" "$_rck_p" "$_rck_off2"
+            _rck_probe_rc=0
+            pc_ssh_port_open "$_rck_clean" "$_rck_p" || _rck_probe_rc=$?
+        fi
+    fi
+    if [ "$_rck_probe_rc" -ne 0 ] || [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+        die "Не удалось обновить запись ${_rck_lbl} в known_hosts. Выполните вручную: ssh-keygen -R '${_rck_lbl}'"
+    fi
+    log_ok "SSH-ключ роутера ${_rck_lbl} обновлён в known_hosts."
 }
 
 pc_extract_hdr() {
@@ -4929,15 +5269,18 @@ pc_fetch_version_and_components() {
 
 run_pc_bootstrap_opkg() {
     [ -n "$PC_HOST" ] || die "Для --pc-bootstrap-opkg требуется параметр --host <адрес>."
-    case "$PC_PORT" in
-        *[!0-9]*|"") die "Некорректный порт --port: ${PC_PORT}." ;;
-    esac
+    PC_HOST="$(pc_normalize_host "$PC_HOST")" || die "Некорректный адрес --host: ${PC_HOST}."
+    PC_PORT="$(pc_normalize_port "$PC_PORT")" || die "Некорректный порт --port: ${PC_PORT} (допустимо 1..65535)."
+    pc_ensure_ssh_dir || die "Некорректный путь AEGIS_KNOWN_HOSTS_FILE."
     command -v ssh >/dev/null 2>&1 || die "Не найден ssh."
     command -v curl >/dev/null 2>&1 || die "Не найден curl."
     command -v tar >/dev/null 2>&1 || die "Не найден tar."
 
     # Step A — SSH Port Fork Probe (Branch A: OPKG already running)
     if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+        if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+            pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+        fi
         return 0
     fi
 
@@ -5125,6 +5468,9 @@ run_pc_bootstrap_opkg() {
         _rw_el=0
         while :; do
             if pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+                    pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+                fi
                 log_ok "Entware (OPKG) запущен на ${PC_HOST}:${PC_PORT}."
                 return 0
             fi
@@ -5225,6 +5571,9 @@ run_pc_bootstrap_opkg() {
     case "$_inst_start" in *[!0-9]*|"") _inst_start=0 ;; esac
     _inst_el=0
     _inst_ready=0
+    _kh_cleared=0
+    _b2_hk_changed=0
+    _b2_hk_out=""
 
     log_info "Ожидаю завершения распаковки Entware и запуска SSH на ${PC_HOST}:${PC_PORT} (до ${_inst_max}с)..."
     while :; do
@@ -5233,10 +5582,17 @@ run_pc_bootstrap_opkg() {
         if pc_rci_parse_one "ls ${_sel_disk}/etc/init.d" "$_poll_json" \
            && pc_rci_ls_has_entry "$_poll_json" "rc.unslung" \
            && pc_rci_ls_has_entry "$_poll_json" "S51dropbear" \
-           && ! pc_rci_ls_has_entry "$_poll_json" "doinstall" \
-           && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
-            _inst_ready=1
-            break
+           && ! pc_rci_ls_has_entry "$_poll_json" "doinstall"; then
+            if [ "$_kh_cleared" -eq 0 ]; then
+                pc_clear_known_host "$PC_HOST" "$PC_PORT"
+                _kh_cleared=1
+            fi
+            if pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                _b2_hk_changed="$PC_SSH_HOSTKEY_CHANGED"
+                _b2_hk_out="$PC_SSH_LAST_OUT"
+                _inst_ready=1
+                break
+            fi
         fi
         _inst_now="$(date +%s 2>/dev/null || printf 0)"
         case "$_inst_now" in *[!0-9]*|"") _inst_now=0 ;; esac
@@ -5258,6 +5614,9 @@ run_pc_bootstrap_opkg() {
 
     pc_rci_post "/rci/" '[{"parse":"opkg initrc /opt/etc/init.d/rc.unslung"},{"parse":"system configuration save"}]' "${PC_BOOT_TMP}/save.json" \
         || log_warn "Не удалось сохранить opkg initrc через /rci/ — проверьте настройки OPKG в веб-интерфейсе."
+    if [ "$_b2_hk_changed" -eq 1 ]; then
+        pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$_b2_hk_out"
+    fi
     log_ok "Entware (OPKG) установлен и запущен на ${PC_HOST}:${PC_PORT}! Пароль SSH для root по умолчанию: keenetic"
     return 0
 }

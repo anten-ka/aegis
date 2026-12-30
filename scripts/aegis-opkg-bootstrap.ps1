@@ -108,13 +108,14 @@ function Test-TcpPort {
   )
   $client = $null
   try {
+    $cleanHost = $TargetHost.Trim('[', ']')
     $ip = $null
-    if ([Net.IPAddress]::TryParse($TargetHost, [ref]$ip)) {
+    if ([Net.IPAddress]::TryParse($cleanHost, [ref]$ip)) {
       $client = [Net.Sockets.TcpClient]::new($ip.AddressFamily)
     } else {
       $client = [Net.Sockets.TcpClient]::new()
     }
-    $ar = $client.BeginConnect($TargetHost, $TargetPort, $null, $null)
+    $ar = $client.BeginConnect($cleanHost, $TargetPort, $null, $null)
     if (-not $ar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) {
       return $false
     }
@@ -382,13 +383,6 @@ function Select-OpkgVolume {
   if ($null -ne $bestExt)  { return $bestExt }
   if ($null -ne $storageVol) { return $storageVol }
   return @{ Status = 'ERR_NONE'; BadFs = ($badFsList -join ',') }
-}
-
-# ---------------------------------------------------------------------------
-# Step A — SSH TCP Port Probe (Branch A: OPKG already running)
-# ---------------------------------------------------------------------------
-if (-not $ForceOpkgInstall -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)) {
-  exit 0
 }
 
 $curlBin = Get-CurlBinary
@@ -835,7 +829,283 @@ function Show-RouterLogProgress {
   }
 }
 
+function Ensure-SshDirectory {
+  $khEnv = $env:AEGIS_KNOWN_HOSTS_FILE
+  if (-not [string]::IsNullOrWhiteSpace($khEnv)) {
+    if ($khEnv -match '[\r\n"]') { return }
+    try {
+      $parentDir = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($khEnv))
+      if (-not [string]::IsNullOrEmpty($parentDir) -and -not (Test-Path -LiteralPath $parentDir)) {
+        [void][IO.Directory]::CreateDirectory($parentDir)
+      }
+    } catch {}
+    return
+  }
+  $baseHome = if (-not [string]::IsNullOrWhiteSpace($HOME)) { $HOME } else { $env:USERPROFILE }
+  if (-not [string]::IsNullOrWhiteSpace($baseHome)) {
+    try {
+      $fullHome = [IO.Path]::GetFullPath($baseHome)
+      $rootHome = [IO.Path]::GetPathRoot($fullHome)
+      if (-not [string]::IsNullOrEmpty($fullHome) -and $fullHome -ne $rootHome) {
+        $sshDir = Join-Path $fullHome '.ssh'
+        if (-not (Test-Path -LiteralPath $sshDir)) {
+          [void][IO.Directory]::CreateDirectory($sshDir)
+        }
+      }
+    } catch {}
+  }
+}
+
+function Clear-KnownHostFile {
+  param([string]$FilePath, [string]$CleanHost, [int]$TargetPort)
+  if ([string]::IsNullOrWhiteSpace($FilePath) -or -not (Test-Path -LiteralPath $FilePath -PathType Leaf)) { return }
+  $kgCmd = Get-Command 'ssh-keygen.exe' -ErrorAction SilentlyContinue
+  if ($null -eq $kgCmd) { $kgCmd = Get-Command 'ssh-keygen' -ErrorAction SilentlyContinue }
+  if ($null -eq $kgCmd) { return }
+  $tokens = if ($TargetPort -eq 22) { @($CleanHost, "[${CleanHost}]:22") } else { @("[${CleanHost}]:${TargetPort}") }
+  foreach ($tok in $tokens) {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      & $kgCmd.Source -f $FilePath -R $tok 2>&1 | Out-Null
+    } catch {} finally {
+      $ErrorActionPreference = $prevEap
+    }
+  }
+}
+
+function Clear-StaleKnownHost {
+  param([string]$TargetHost, [int]$TargetPort, [string]$ExtraOffendingFile = '')
+  if ($TargetPort -lt 1 -or $TargetPort -gt 65535) { return }
+  $clean = $TargetHost.Trim('[', ']')
+  if ([string]::IsNullOrWhiteSpace($clean) -or $clean.StartsWith('-') -or $clean -match '[\s\[\]\x00-\x1F\x7F]') { return }
+
+  Ensure-SshDirectory
+
+  $khEnv = $env:AEGIS_KNOWN_HOSTS_FILE
+  if (-not [string]::IsNullOrWhiteSpace($khEnv)) {
+    if ($khEnv -match '[\r\n"]') { return }
+    Clear-KnownHostFile -FilePath $khEnv -CleanHost $clean -TargetPort $TargetPort
+    return
+  }
+
+  $kgCmd = Get-Command 'ssh-keygen.exe' -ErrorAction SilentlyContinue
+  if ($null -eq $kgCmd) { $kgCmd = Get-Command 'ssh-keygen' -ErrorAction SilentlyContinue }
+  if ($null -ne $kgCmd) {
+    $tokens = if ($TargetPort -eq 22) { @($clean, "[${clean}]:22") } else { @("[${clean}]:${TargetPort}") }
+    foreach ($tok in $tokens) {
+      $prevEap = $ErrorActionPreference
+      $ErrorActionPreference = 'Continue'
+      try {
+        & $kgCmd.Source -R $tok 2>&1 | Out-Null
+      } catch {} finally {
+        $ErrorActionPreference = $prevEap
+      }
+    }
+  }
+
+  $baseHome = if (-not [string]::IsNullOrWhiteSpace($HOME)) { $HOME } else { $env:USERPROFILE }
+  if ([string]::IsNullOrWhiteSpace($baseHome)) { return }
+  $kh = Join-Path (Join-Path $baseHome '.ssh') 'known_hosts'
+  Clear-KnownHostFile -FilePath $kh -CleanHost $clean -TargetPort $TargetPort
+
+  if (-not [string]::IsNullOrWhiteSpace($ExtraOffendingFile)) {
+    try {
+      if ($ExtraOffendingFile -match '[\x00-\x1F\x7F]') { return }
+      $fullHomeRaw = [IO.Path]::GetFullPath($baseHome)
+      $rootHome = [IO.Path]::GetPathRoot($fullHomeRaw)
+      if ([string]::IsNullOrEmpty($fullHomeRaw) -or $fullHomeRaw -eq $rootHome) { return }
+      $fullHome = $fullHomeRaw.TrimEnd('\', '/')
+      if ([string]::IsNullOrEmpty($fullHome) -or [IO.Path]::GetPathRoot($fullHome) -eq $fullHome) { return }
+
+      $fullExtra = [IO.Path]::GetFullPath($ExtraOffendingFile)
+      $fullKh = [IO.Path]::GetFullPath($kh)
+      $cmp = if (Test-IsUnix) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
+      $sep = [string][IO.Path]::DirectorySeparatorChar
+      $altSep = [string][IO.Path]::AltDirectorySeparatorChar
+
+      $inHome = $fullExtra.StartsWith($fullHome + $sep, $cmp) -or ($altSep -ne $sep -and $fullExtra.StartsWith($fullHome + $altSep, $cmp))
+      if (-not $inHome) { return }
+      if ([string]::Equals($fullExtra, $fullKh, $cmp)) { return }
+      if (-not (Test-Path -LiteralPath $fullExtra -PathType Leaf)) { return }
+
+      $cur = $fullExtra
+      $reparseSafe = $true
+      while (-not [string]::IsNullOrEmpty($cur)) {
+        $segItem = Get-Item -LiteralPath $cur -Force -ErrorAction SilentlyContinue
+        if ($null -eq $segItem -or ($segItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+          $reparseSafe = $false
+          break
+        }
+        if ([string]::Equals($cur, $fullHome, $cmp)) { break }
+        $parent = [IO.Path]::GetDirectoryName($cur)
+        if ([string]::IsNullOrEmpty($parent) -or [string]::Equals($parent, $cur, $cmp)) {
+          $reparseSafe = $false
+          break
+        }
+        $cur = $parent
+      }
+      if ($reparseSafe) {
+        Clear-KnownHostFile -FilePath $fullExtra -CleanHost $clean -TargetPort $TargetPort
+      }
+    } catch {}
+  }
+}
+
+function Invoke-SshHostKeyProbe {
+  param(
+    [string]$SshSource,
+    [string[]]$BaseArgs,
+    [string]$CleanHost,
+    [int]$TargetPort,
+    [string]$KhEnv
+  )
+  $probeArgs = $BaseArgs + @('-o', 'StrictHostKeyChecking=accept-new', "root@$CleanHost", 'true')
+  $probeOut = ''
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $probeOut = (@(& $SshSource @probeArgs 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+  } catch {
+    $probeOut = [string]$_
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  if ($probeOut -match 'bad configuration option|unsupported option') {
+    $inKnown = $false
+    $kgCmd = Get-Command 'ssh-keygen.exe' -ErrorAction SilentlyContinue
+    if ($null -eq $kgCmd) { $kgCmd = Get-Command 'ssh-keygen' -ErrorAction SilentlyContinue }
+    if ($null -ne $kgCmd) {
+      $toks = if ($TargetPort -eq 22) { @($CleanHost, "[${CleanHost}]:22") } else { @("[${CleanHost}]:${TargetPort}") }
+      foreach ($tok in $toks) {
+        if ($inKnown) { break }
+        if (-not [string]::IsNullOrWhiteSpace($KhEnv)) {
+          if (Test-Path -LiteralPath $KhEnv -PathType Leaf) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+              $fOut = (@(& $kgCmd.Source -f $KhEnv -F $tok 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+              if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($fOut)) { $inKnown = $true }
+            } catch {} finally {
+              $ErrorActionPreference = $prevEap
+            }
+          }
+        } else {
+          $prevEap = $ErrorActionPreference
+          $ErrorActionPreference = 'Continue'
+          try {
+            $fOut = (@(& $kgCmd.Source -F $tok 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($fOut)) { $inKnown = $true }
+          } catch {} finally {
+            $ErrorActionPreference = $prevEap
+          }
+          if (-not $inKnown) {
+            $baseHome = if (-not [string]::IsNullOrWhiteSpace($HOME)) { $HOME } else { $env:USERPROFILE }
+            if (-not [string]::IsNullOrWhiteSpace($baseHome)) {
+              $defKh = Join-Path (Join-Path $baseHome '.ssh') 'known_hosts'
+              if (Test-Path -LiteralPath $defKh -PathType Leaf) {
+                $prevEap = $ErrorActionPreference
+                $ErrorActionPreference = 'Continue'
+                try {
+                  $fOut = (@(& $kgCmd.Source -f $defKh -F $tok 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+                  if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($fOut)) { $inKnown = $true }
+                } catch {} finally {
+                  $ErrorActionPreference = $prevEap
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    $fbArgs = if (-not $inKnown) {
+      $BaseArgs + @('-o', 'StrictHostKeyChecking=no', "root@$CleanHost", 'true')
+    } else {
+      $BaseArgs + @("root@$CleanHost", 'true')
+    }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $probeOut = (@(& $SshSource @fbArgs 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+    } catch {
+      $probeOut = [string]$_
+    } finally {
+      $ErrorActionPreference = $prevEap
+    }
+  }
+  return $probeOut
+}
+
+function Resolve-ChangedKnownHost {
+  param([string]$TargetHost, [int]$TargetPort)
+  if ($TargetPort -lt 1 -or $TargetPort -gt 65535) {
+    Fail-Bootstrap "Некорректный порт SSH: $TargetPort."
+  }
+  $clean = $TargetHost.Trim('[', ']')
+  if ([string]::IsNullOrWhiteSpace($clean) -or $clean.StartsWith('-') -or $clean -match '[\s\[\]\x00-\x1F\x7F]') {
+    Fail-Bootstrap "Некорректный адрес SSH: $TargetHost."
+  }
+  $khEnv = $env:AEGIS_KNOWN_HOSTS_FILE
+  if (-not [string]::IsNullOrWhiteSpace($khEnv) -and $khEnv -match '[\r\n"]') {
+    Fail-Bootstrap "Некорректный путь в AEGIS_KNOWN_HOSTS_FILE (запрещены кавычки и переводы строк)."
+  }
+  Ensure-SshDirectory
+
+  $sshCmd = Get-Command 'ssh.exe' -ErrorAction SilentlyContinue
+  if ($null -eq $sshCmd) { $sshCmd = Get-Command 'ssh' -ErrorAction SilentlyContinue }
+  if ($null -eq $sshCmd) { return }
+
+  $lbl = if ($TargetPort -eq 22) { $clean } else { "[${clean}]:${TargetPort}" }
+  $baseArgs = @('-p', [string]$TargetPort, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-o', 'NumberOfPasswordPrompts=0')
+  if (-not [string]::IsNullOrWhiteSpace($khEnv)) {
+    $khOpt = if ($khEnv -match '\s') {
+      $legacyArg = (-not (Test-IsUnix)) -and (-not (Test-Path Variable:\PSNativeCommandArgumentPassing) -or $PSNativeCommandArgumentPassing -eq 'Legacy')
+      if ($legacyArg) { "UserKnownHostsFile=\`"$khEnv\`"" } else { "UserKnownHostsFile=`"$khEnv`"" }
+    } else {
+      "UserKnownHostsFile=$khEnv"
+    }
+    $baseArgs += @('-o', $khOpt)
+  }
+
+  $probeOut = Invoke-SshHostKeyProbe -SshSource $sshCmd.Source -BaseArgs $baseArgs -CleanHost $clean -TargetPort $TargetPort -KhEnv $khEnv
+  if ($probeOut -notmatch 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed') { return }
+  Write-Warn "SSH-ключ роутера $lbl изменился (обычно после переустановки OPKG/Entware)."
+  if ($probeOut -match '(SHA256:\S+)') { Write-Info "Новый отпечаток: $($Matches[1].TrimEnd('.'))" }
+  $offFile = ''
+  if ($probeOut -match 'Offending .+ in (.+?):\d+[ \t\r]*(?:\n|$)') { $offFile = $Matches[1].Trim() }
+  $acceptEnv = [Environment]::GetEnvironmentVariable('AEGIS_ACCEPT_CHANGED_HOSTKEY')
+  $accepted = $false
+  if ($acceptEnv -eq '1') {
+    $accepted = $true
+  } elseif ($acceptEnv -eq '0') {
+    $accepted = $false
+  } else {
+    $ans = ''
+    try { $ans = Read-Host "Обновить запись $lbl в known_hosts и продолжить? [Y/n]" } catch { $ans = 'n' }
+    if ($null -eq $ans) { $ans = '' }
+    $ansTrim = $ans.Trim()
+    if ($ansTrim -eq '' -or $ansTrim -match '^(y|yes|д|да)$') { $accepted = $true }
+  }
+  if (-not $accepted) {
+    Fail-Bootstrap "Обновление SSH-ключа отклонено. Для ручного сброса выполните: ssh-keygen -R '$lbl'"
+  }
+  Clear-StaleKnownHost -TargetHost $clean -TargetPort $TargetPort -ExtraOffendingFile $offFile
+  $reOut = Invoke-SshHostKeyProbe -SshSource $sshCmd.Source -BaseArgs $baseArgs -CleanHost $clean -TargetPort $TargetPort -KhEnv $khEnv
+  if ($reOut -match 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed') {
+    Fail-Bootstrap "Не удалось обновить запись $lbl в known_hosts. Выполните вручную: ssh-keygen -R '$lbl'"
+  }
+  Write-Ok "SSH-ключ роутера $lbl обновлён в known_hosts."
+}
+
 try {
+  # -------------------------------------------------------------------------
+  # Step A — SSH TCP Port Probe (Branch A: OPKG already running)
+  # -------------------------------------------------------------------------
+  if (-not $ForceOpkgInstall -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)) {
+    Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+    exit 0
+  }
+
   # -------------------------------------------------------------------------
   # Step B — NDM Web-API /auth Discovery & Login
   # -------------------------------------------------------------------------
@@ -1068,6 +1338,7 @@ try {
     $rwStart = [DateTime]::UtcNow
     while ($true) {
       if (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500) {
+        Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
         Write-Ok "Entware (OPKG) запущен на ${HostName}:${Port}."
         exit 0
       }
@@ -1221,6 +1492,10 @@ try {
   if (-not $saveRes.Ok) {
     Write-Warn "Не удалось сохранить opkg initrc через /rci/ — проверьте настройки OPKG в веб-интерфейсе."
   }
+
+  Clear-StaleKnownHost -TargetHost $HostName -TargetPort $Port
+  Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+
   Write-Ok "Entware (OPKG) установлен и запущен на ${HostName}:${Port}! Пароль SSH для root по умолчанию: keenetic"
   exit 0
 } catch {
