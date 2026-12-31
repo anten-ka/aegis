@@ -912,18 +912,18 @@ def load_domains(path, never_names):
     return out, shared, refused, sites
 
 
-def load_bypass(in_dir, runet_doms, runet_own_nets):
+def load_bypass(in_dir, runet_doms, runet_nets):
     """Загрузить и очистить списки точечного обхода (geoblock, rkn) без запросов к RIPEstat.
     Исключаются: любые домены и поддомены из 4 списков рунета, BYPASS_FORBIDDEN_DOMAINS,
     RU_ZONES, HOSTING, CHECKERS_AND_GLOBAL, невалидный HOST, а также все CIDR,
-    пересекающиеся с LAN4/LAN6, служебными сетями и собственными AS рунета."""
+    пересекающиеся с LAN4/LAN6, служебными сетями и любыми сетями/адресами рунета."""
     blocked_doms = (
         {d for g in LISTS for d in runet_doms[g]}
         | set(BYPASS_FORBIDDEN_DOMAINS)
         | set(CHECKERS_AND_GLOBAL)
     )
-    excl4 = list(LAN4) + list(BYPASS_RESERVED4) + [n for n in runet_own_nets if n.version == 4]
-    excl6 = list(LAN6) + list(BYPASS_RESERVED6) + [n for n in runet_own_nets if n.version == 6]
+    excl4 = list(LAN4) + list(BYPASS_RESERVED4) + [n for n in runet_nets if n.version == 4]
+    excl6 = list(LAN6) + list(BYPASS_RESERVED6) + [n for n in runet_nets if n.version == 6]
     b_doms = {}
     b_entries = {}
     b_dropped = {}
@@ -1526,9 +1526,9 @@ def main():
             fails.append('❌ домены «%s»: %d новых доменов второго уровня за сборку — больше %d'
                          % (title, len(new_b), NEW_BASES_MAX))
 
-    # 5b. Списки точечного обхода (geoblock, rkn) — без RIPEstat, со строгой очисткой от рунета и LAN.
-    runet_own_nets = [n for g in LISTS for n in entries[g] if entries[g][n].endswith('целиком')]
-    b_doms, b_entries, b_dropped = load_bypass(in_dir, doms, runet_own_nets)
+    # 5b. Списки точечного обхода (geoblock, rkn) — без RIPEstat, со строгой очисткой от ВСЕХ сетей рунета и LAN.
+    runet_all_nets = [n for g in LISTS for n in entries[g]]
+    b_doms, b_entries, b_dropped = load_bypass(in_dir, doms, runet_all_nets)
     for g in BYPASS_LISTS:
         doms[g] = b_doms[g]
         entries[g] = b_entries[g]
@@ -1827,6 +1827,27 @@ def reexport(repo):
         if not g_doms:
             sys.exit('reexport: пустой файл %s' % dpath)
         doms[g] = g_doms
+
+    # Повторно вычитаем ВСЕ сети рунета + LAN/служебные из bypass-списков и синхронизируем lists/ + stats.json.
+    runet_all_nets = [n for g in LISTS for n in entries[g]]
+    excl4 = list(LAN4) + list(BYPASS_RESERVED4) + [n for n in runet_all_nets if n.version == 4]
+    excl6 = list(LAN6) + list(BYPASS_RESERVED6) + [n for n in runet_all_nets if n.version == 6]
+    for g in BYPASS_LISTS:
+        f = FILE[g]
+        clean_v4 = subtract_nets(entries[g], excl4, 4)
+        clean_v6 = subtract_nets(entries[g], excl6, 6)
+        entries[g] = {n: 'bypass | %s' % f for n in clean_v4 + clean_v6}
+        for v, nets_v in ((4, clean_v4), (6, clean_v6)):
+            with open(os.path.join(repo, 'lists', '%s-v%d.txt' % (f, v)), 'w', encoding='utf-8') as fh:
+                fh.write(''.join('%s\n' % n for n in nets_v))
+        with open(os.path.join(repo, 'lists', '%s_with_comments.txt' % f), 'w', encoding='utf-8') as fh:
+            for n in sorted(entries[g], key=lambda n: (n.version, n)):
+                fh.write('%s # %s\n' % (n, entries[g][n]))
+        if f in st['lists'] and isinstance(st['lists'][f], dict):
+            st['lists'][f]['v4'] = len(clean_v4)
+            st['lists'][f]['v6'] = len(clean_v6)
+            st['lists'][f]['point'] = sum(1 for n in entries[g] if n.prefixlen == n.max_prefixlen)
+            st['lists'][f]['domains'] = len(doms[g])
 
     core_files = export_cores(repo, entries, doms, repo, gen)
     wg = max((cnt, rel) for core, rel, cnt, _ in core_files if core.startswith('WireGuard'))

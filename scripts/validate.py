@@ -379,21 +379,9 @@ def main():
 
     # Антипересечение и безопасность bypass-списков (geoblock, rkn)
     runet_dom_set = {d for f in runet_files for d in doms[f]} | set(C['BYPASS_FORBIDDEN_DOMAINS'])
-    runet_own_nets = []
-    for f in runet_files:
-        cp = os.path.join(out, 'lists', '%s_with_comments.txt' % f)
-        if os.path.isfile(cp):
-            for ln in open(cp, encoding='utf-8'):
-                ln = ln.strip()
-                if '#' in ln:
-                    left, right = ln.split('#', 1)
-                    if right.strip().endswith('целиком'):
-                        try:
-                            runet_own_nets.append(ia.ip_network(left.strip()))
-                        except ValueError:
-                            pass
-    excl4 = list(C['LAN4']) + list(C['BYPASS_RESERVED4']) + [n for n in runet_own_nets if n.version == 4]
-    excl6 = list(C['LAN6']) + list(C['BYPASS_RESERVED6']) + [n for n in runet_own_nets if n.version == 6]
+    runet_all_nets = [n for f in runet_files for n in ips[f]]
+    excl4 = list(C['LAN4']) + list(C['BYPASS_RESERVED4']) + [n for n in runet_all_nets if n.version == 4]
+    excl6 = list(C['LAN6']) + list(C['BYPASS_RESERVED6']) + [n for n in runet_all_nets if n.version == 6]
     for bf in bypass_files:
         ov_d = [d for d in doms[bf] if is_domain_or_sub(d, runet_dom_set)]
         if ov_d:
@@ -403,7 +391,7 @@ def main():
             bv = [n for n in ips[bf] if n.version == v]
             if bv and ex:
                 if covered(bv + ex, v) != covered(bv, v) + covered(ex, v):
-                    bad('mihomo/%s-ip.txt: IPv%d пересекается с LAN/служебными или own-сетями рунета' % (bf, v))
+                    bad('mihomo/%s-ip.txt: IPv%d пересекается с LAN/служебными или сетями/адресами рунета' % (bf, v))
         # Не выпускаем server-block пресеты и WireGuard complement для bypass-списков
         for forbidden_rel in (
             'presets/xray/server-block-%s.json' % bf,
