@@ -62,6 +62,7 @@ PRERUN_WAS_INSTALLED="false"
 PRERUN_HAD_XKEEN_JSON="false"
 PRERUN_PREV_CORE="xray"
 PRERUN_HAD_MIHOMO_CFG="false"
+PRERUN_HAD_XRAY_CFGS="false"
 
 MODE="lazy"
 ACTION="run"
@@ -2081,6 +2082,46 @@ detect_s05_core() {
     fi
 }
 
+# Returns 0 iff file $1 parses as an empty JSON object {} after stripping an
+# optional UTF-8 BOM and JSONC // or /* */ comments (outside string literals).
+is_empty_json_stub_file() {
+    _ejs_f="$1"
+    [ -f "$_ejs_f" ] || return 1
+    command -v jq >/dev/null 2>&1 || return 1
+    LC_ALL=C awk '
+        BEGIN { in_str = 0; esc = 0; in_blk = 0 }
+        {
+            line = $0
+            if (NR == 1) sub(/^\357\273\277/, "", line)
+            sub(/\r$/, "", line)
+            out = ""
+            n = length(line)
+            i = 1
+            while (i <= n) {
+                c = substr(line, i, 1)
+                c2 = (i < n) ? substr(line, i, 2) : ""
+                if (in_blk) {
+                    if (c2 == "*/") { in_blk = 0; i += 2; continue }
+                    i++; continue
+                }
+                if (in_str) {
+                    out = out c
+                    if (esc) { esc = 0 }
+                    else if (c == "\\") { esc = 1 }
+                    else if (c == "\"") { in_str = 0 }
+                    i++; continue
+                }
+                if (c2 == "//") { break }
+                if (c2 == "/*") { in_blk = 1; i += 2; continue }
+                if (c == "\"") { in_str = 1 }
+                out = out c
+                i++
+            }
+            print out
+        }
+    ' "$_ejs_f" 2>/dev/null | jq -e 'type == "object" and (keys | length) == 0' >/dev/null 2>&1
+}
+
 # ---------------------------------------------------------------------------
 # Atomic Backup, Rollback Tool, Secret-Redacted Diag Tool, xkeen.json Merge
 # ---------------------------------------------------------------------------
@@ -2111,11 +2152,58 @@ create_atomic_backup() {
         _cab_was_auto="true"
     fi
 
-    if [ -d "${AEGIS_OPT}/etc/xray/configs" ]; then
-        for _cab_cf in "${AEGIS_OPT}/etc/xray/configs/"*; do
+    _cab_had_xcfg="false"
+    _cab_xcfg_src=""
+    if [ "$PRERUN_SNAPSHOT_TAKEN" -eq 1 ]; then
+        if [ "$PRERUN_HAD_XRAY_CFGS" = "true" ]; then
+            _cab_xcfg_src="${WORK}/prerun_xray_configs"
+        fi
+    elif [ -d "${AEGIS_OPT}/etc/xray/configs" ]; then
+        _cab_xcfg_src="${AEGIS_OPT}/etc/xray/configs"
+    fi
+    _cab_has_any_xcfg=0
+    if [ -n "$_cab_xcfg_src" ] && [ -d "$_cab_xcfg_src" ]; then
+        for _cab_cf in "${_cab_xcfg_src}/"*; do
             [ -e "$_cab_cf" ] || continue
-            cp -p "$_cab_cf" "${_cab_dir}/xray_configs/"
+            [ -f "$_cab_cf" ] || continue
+            _cab_has_any_xcfg=1
+            break
         done
+    fi
+    if [ "$_cab_has_any_xcfg" -eq 1 ]; then
+        _cab_is_stock_stub=0
+        if [ -f "${_cab_xcfg_src}/04_outbounds.json" ] \
+           && is_empty_json_stub_file "${_cab_xcfg_src}/04_outbounds.json"; then
+            _cab_is_stock_stub=1
+            for _cab_cf in "${_cab_xcfg_src}/"*; do
+                [ -e "$_cab_cf" ] || continue
+                [ -f "$_cab_cf" ] || continue
+                _cab_bn="$(basename "$_cab_cf")"
+                case "$_cab_bn" in
+                    01_log.json|03_inbounds.json|04_outbounds.json|06_policy.json)
+                        ;;
+                    02_dns.json|05_routing.json)
+                        if ! is_empty_json_stub_file "$_cab_cf"; then
+                            _cab_is_stock_stub=0
+                            break
+                        fi
+                        ;;
+                    *)
+                        _cab_is_stock_stub=0
+                        break
+                        ;;
+                esac
+            done
+        fi
+        if [ "$_cab_is_stock_stub" -eq 0 ]; then
+            _cab_had_xcfg="true"
+            for _cab_cf in "${_cab_xcfg_src}/"*; do
+                [ -e "$_cab_cf" ] || continue
+                [ -f "$_cab_cf" ] || continue
+                cp -p "$_cab_cf" "${_cab_dir}/xray_configs/"
+            done
+            [ -f "${_cab_dir}/xray_configs/04_outbounds.json" ] && chmod 600 "${_cab_dir}/xray_configs/04_outbounds.json"
+        fi
     fi
 
     _cab_had_site="false"
@@ -2182,6 +2270,7 @@ create_atomic_backup() {
         --argjson was_autostart "$_cab_was_auto" \
         --argjson had_xkeen_json "$_cab_had_xj" \
         --argjson had_mihomo_cfg "$_cab_had_mihomo" \
+        --argjson had_xray_configs "$_cab_had_xcfg" \
         --argjson had_crontab "$_cab_had_cron" \
         --argjson had_updater "$_cab_had_upd" \
         --argjson had_site_dat "$_cab_had_site" \
@@ -2194,6 +2283,7 @@ create_atomic_backup() {
             was_autostart: $was_autostart,
             had_xkeen_json: $had_xkeen_json,
             had_mihomo_cfg: $had_mihomo_cfg,
+            had_xray_configs: $had_xray_configs,
             had_crontab: $had_crontab,
             had_updater: $had_updater,
             had_site_dat: $had_site_dat,
@@ -2239,6 +2329,8 @@ SNAP_NAME="\${1:-latest}"
 BROOT="\${AEGIS_OPT}/backups/aegis-xkeen"
 SNAP="\${BROOT}/\${SNAP_NAME}"
 [ -d "\$SNAP" ] || { echo "aegis-xkeen-rollback: резервная копия не найдена: \$SNAP" >&2; exit 1; }
+_rb_save_dir=""
+trap 'rm -rf "\${_rb_save_dir:-}"' EXIT
 
 # 1. Disarm canary
 rm -f "\${AEGIS_TMP}/.aegis-canary-armed" 2>/dev/null || true
@@ -2286,17 +2378,185 @@ if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "\${AEGIS_
 fi
 
 # 3. Restore Xray configs
+HAD_XCFG="true"
+if [ -f "\${SNAP}/manifest.json" ] && command -v jq >/dev/null 2>&1; then
+    HAD_XCFG="\$(jq -r 'if .had_xray_configs == false then "false" else "true" end' "\${SNAP}/manifest.json" 2>/dev/null || printf 'true')"
+fi
 mkdir -p "\${AEGIS_OPT}/etc/xray/configs"
-for _f in "\${AEGIS_OPT}/etc/xray/configs/"*.json; do
-    [ -e "\$_f" ] || continue
-    rm -f "\$_f"
-done
-if [ -d "\${SNAP}/xray_configs" ]; then
+_snap_has_xcfg=0
+if [ "\$HAD_XCFG" = "true" ] && [ -d "\${SNAP}/xray_configs" ]; then
+    for _f in "\${SNAP}/xray_configs/"*; do
+        [ -e "\$_f" ] || continue
+        [ -f "\$_f" ] || continue
+        _snap_has_xcfg=1
+        break
+    done
+fi
+if [ "\$_snap_has_xcfg" -eq 1 ]; then
+    for _f in "\${AEGIS_OPT}/etc/xray/configs/"*.json; do
+        [ -e "\$_f" ] || continue
+        rm -f "\$_f"
+    done
     for _f in "\${SNAP}/xray_configs/"*; do
         [ -e "\$_f" ] || continue
         cp -p "\$_f" "\${AEGIS_OPT}/etc/xray/configs/"
     done
     [ -f "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json" ] && chmod 600 "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json"
+else
+    _rb_save_dir="\${AEGIS_TMP}/.aegis-rb-xcfg.\$\$"
+    rm -rf "\$_rb_save_dir"
+    if [ -x "\${AEGIS_OPT}/sbin/xkeen" ] && [ -x "\${AEGIS_OPT}/sbin/xray" ] && command -v jq >/dev/null 2>&1; then
+        mkdir -p "\$_rb_save_dir"
+        chmod 700 "\$_rb_save_dir"
+        if [ -s "\${AEGIS_OPT}/etc/xray/configs/01_log.json" ] \
+           && jq -e 'type == "object" and (.log | type == "object")' "\${AEGIS_OPT}/etc/xray/configs/01_log.json" >/dev/null 2>&1; then
+            cp -p "\${AEGIS_OPT}/etc/xray/configs/01_log.json" "\${_rb_save_dir}/01_log.json"
+        fi
+        if [ -s "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" ] \
+           && jq -e 'type == "object" and (.inbounds | type == "array" and length > 0)' "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" >/dev/null 2>&1; then
+            cp -p "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" "\${_rb_save_dir}/03_inbounds.json"
+        fi
+        if [ -s "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" ] \
+           && jq -e 'type == "object" and (.policy | type == "object")' "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" >/dev/null 2>&1; then
+            cp -p "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" "\${_rb_save_dir}/06_policy.json"
+        fi
+    fi
+    for _f in "\${AEGIS_OPT}/etc/xray/configs/"*.json; do
+        [ -e "\$_f" ] || continue
+        rm -f "\$_f"
+    done
+    if [ -x "\${AEGIS_OPT}/sbin/xkeen" ] && [ -x "\${AEGIS_OPT}/sbin/xray" ]; then
+        if [ -f "\${_rb_save_dir}/01_log.json" ]; then
+            cp -p "\${_rb_save_dir}/01_log.json" "\${AEGIS_OPT}/etc/xray/configs/01_log.json"
+        else
+            cat > "\${AEGIS_OPT}/etc/xray/configs/01_log.json" <<'JEOF'
+{
+  "log": {
+    "loglevel": "warning"
+  }
+}
+JEOF
+        fi
+        chmod 644 "\${AEGIS_OPT}/etc/xray/configs/01_log.json"
+
+        if [ -f "\${_rb_save_dir}/03_inbounds.json" ]; then
+            cp -p "\${_rb_save_dir}/03_inbounds.json" "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json"
+        else
+            cat > "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" <<'JEOF'
+{
+  "inbounds": [
+    {
+      "tag": "redirect",
+      "port": 1181,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      }
+    },
+    {
+      "tag": "tproxy",
+      "port": 1181,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "udp",
+        "followRedirect": true
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tproxy": "tproxy"
+        }
+      }
+    },
+    {
+      "tag": "force-proxy-redirect",
+      "port": 1191,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "tcp",
+        "followRedirect": true
+      }
+    },
+    {
+      "tag": "force-proxy-tproxy",
+      "port": 1191,
+      "protocol": "tunnel",
+      "settings": {
+        "allowedNetwork": "udp",
+        "followRedirect": true
+      },
+      "streamSettings": {
+        "sockopt": {
+          "tproxy": "tproxy"
+        }
+      }
+    }
+  ]
+}
+JEOF
+        fi
+        chmod 644 "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json"
+
+        if [ -f "\${_rb_save_dir}/06_policy.json" ]; then
+            cp -p "\${_rb_save_dir}/06_policy.json" "\${AEGIS_OPT}/etc/xray/configs/06_policy.json"
+        else
+            cat > "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" <<'JEOF'
+{
+  "policy": {
+    "levels": {
+      "0": {
+        "handshake": 4,
+        "connIdle": 300,
+        "uplinkOnly": 2,
+        "downlinkOnly": 5
+      }
+    }
+  }
+}
+JEOF
+        fi
+        chmod 644 "\${AEGIS_OPT}/etc/xray/configs/06_policy.json"
+
+        cat > "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json.tmp.\$\$" <<'JEOF'
+{
+  "outbounds": [
+    {
+      "tag": "direct",
+      "protocol": "freedom"
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole",
+      "settings": {
+        "response": {
+          "type": "none"
+        }
+      }
+    }
+  ]
+}
+JEOF
+        chmod 600 "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json.tmp.\$\$"
+        mv -f "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json.tmp.\$\$" "\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json"
+
+        cat > "\${AEGIS_OPT}/etc/xray/configs/05_routing.json.tmp.\$\$" <<'JEOF'
+{
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "outboundTag": "direct"
+      }
+    ]
+  }
+}
+JEOF
+        chmod 644 "\${AEGIS_OPT}/etc/xray/configs/05_routing.json.tmp.\$\$"
+        mv -f "\${AEGIS_OPT}/etc/xray/configs/05_routing.json.tmp.\$\$" "\${AEGIS_OPT}/etc/xray/configs/05_routing.json"
+    fi
+    rm -rf "\$_rb_save_dir"
 fi
 
 # 4. Restore aegis-*.dat
@@ -3929,6 +4189,17 @@ run_stage1() {
         cp -p "${AEGIS_OPT}/etc/mihomo/config.yaml" "${WORK}/prerun_mihomo_config.yaml"
         chmod 600 "${WORK}/prerun_mihomo_config.yaml"
     fi
+    PRERUN_HAD_XRAY_CFGS="false"
+    if [ -d "${AEGIS_OPT}/etc/xray/configs" ]; then
+        mkdir -p "${WORK}/prerun_xray_configs"
+        chmod 700 "${WORK}/prerun_xray_configs"
+        for _pxc in "${AEGIS_OPT}/etc/xray/configs/"*; do
+            [ -e "$_pxc" ] || continue
+            [ -f "$_pxc" ] || continue
+            cp -p "$_pxc" "${WORK}/prerun_xray_configs/"
+            PRERUN_HAD_XRAY_CFGS="true"
+        done
+    fi
     PRERUN_SNAPSHOT_TAKEN=1
 
     _rs_have_bundle_tools=0
@@ -5268,6 +5539,9 @@ pc_fetch_version_and_components() {
 }
 
 run_pc_bootstrap_opkg() {
+    if [ -n "${AEGIS_FORCE_ON_ROUTER:-}" ] || { [ -x /bin/ndmc ] && [ -d /opt/etc ]; }; then
+        return 0
+    fi
     [ -n "$PC_HOST" ] || die "Для --pc-bootstrap-opkg требуется параметр --host <адрес>."
     PC_HOST="$(pc_normalize_host "$PC_HOST")" || die "Некорректный адрес --host: ${PC_HOST}."
     PC_PORT="$(pc_normalize_port "$PC_PORT")" || die "Некорректный порт --port: ${PC_PORT} (допустимо 1..65535)."
