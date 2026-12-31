@@ -404,27 +404,31 @@ def main():
             if bv and ex:
                 if covered(bv + ex, v) != covered(bv, v) + covered(ex, v):
                     bad('mihomo/%s-ip.txt: IPv%d пересекается с LAN/служебными или own-сетями рунета' % (bf, v))
-        # Никаких server-block файлов для bypass-списков!
+        # Не выпускаем server-block пресеты и WireGuard complement для bypass-списков
         for forbidden_rel in (
-            'happ/%s-block.json' % bf,
-            'v2raya/%s-block.txt' % bf,
             'presets/xray/server-block-%s.json' % bf,
             'wireguard/%s-allowedips-full.txt' % bf,
             'wireguard/%s-allowedips-compact.txt' % bf,
         ):
             if os.path.exists(os.path.join(out, forbidden_rel)):
                 bad('%s: запрещённый файл для bypass-списка' % forbidden_rel)
+    for rkn_v2 in ('v2raya/rkn-direct.txt', 'v2raya/rkn-block.txt', 'v2raya/rkn-proxy.txt',
+                   'v2raya/geoblock_rkn-direct.txt', 'v2raya/geoblock_rkn-block.txt', 'v2raya/geoblock_rkn-proxy.txt'):
+        if os.path.exists(os.path.join(out, rkn_v2)):
+            bad('%s: для rkn самодостаточный v2rayA не должен выпускаться (превышает лимит; только ext:.dat)' % rkn_v2)
     gb_dom_set = set(doms['geoblock'])
     missing_ess = [d for d in C['BYPASS_ESSENTIAL_DOMAINS'] if not is_domain_or_sub(d, gb_dom_set)]
     if missing_ess:
         bad('mihomo/geoblock-domain.txt: отсутствуют обязательные домены: %s' % ', '.join(missing_ess))
 
-    # Наборы списков рунета: WireGuard, Happ/INCY, v2rayA
+    # Наборы списков рунета: WireGuard (allowedips + proxy-ips), Happ/INCY (direct/block/proxy), v2rayA (direct/block/proxy)
     combos = []
     for mask in range(1, 1 << len(runet_files)):
         combos.append([f for i, f in enumerate(runet_files) if mask >> i & 1])
     for c in combos:
         name = '_'.join(c)
+        c_doms = dedup_domains(d for f in c for d in doms[f])
+        c_nets = collapse_nets(x for f in c for x in ips[f])
         rel = 'wireguard/%s-allowedips-full.txt' % name
         t = read(out, rel)
         if t is not None:
@@ -443,19 +447,30 @@ def main():
         if t is not None and (not t.startswith('AllowedIPs = ') or
                               not all(net(s.strip(), rel) for s in t[13:].split(','))):
             bad('%s: не строка AllowedIPs' % rel)
-        for action in ('direct', 'block'):
+        rel = 'wireguard/%s-proxy-ips.txt' % name
+        t = read(out, rel)
+        if t is not None:
+            if not t.startswith('AllowedIPs = ') or not t.endswith('\n') or t.count('\n') != 1:
+                bad('%s: не одна строка «AllowedIPs = …»' % rel)
+            else:
+                got_nets = [x for x in (net(s.strip(), rel) for s in t[13:].split(',')) if x]
+                if not got_nets or got_nets != c_nets:
+                    bad('%s: сети не совпадают со схлопнутым списком (%d != %d)' % (
+                        rel, len(got_nets), len(c_nets)))
+                for v, lan in ((4, C['LAN4']), (6, C['LAN6'])):
+                    gv = [n for n in got_nets if n.version == v]
+                    if gv and covered(gv + lan, v) != covered(gv, v) + covered(lan, v):
+                        bad('%s: IPv%d пересекается с LAN' % (rel, v))
+        for action in ('direct', 'block', 'proxy'):
             for dns, sfx in C['HAPP_DNS_SFX'].items():
                 check_happ(out, 'happ/%s-%s%s.json' % (name, action, sfx), c, action, dns, C)
-        # v2rayA RoutingA (самодостаточные, 15 наборов × 2 действия)
-        c_doms = dedup_domains(d for f in c for d in doms[f])
-        c_nets = collapse_nets(x for f in c for x in ips[f])
-        for action in ('direct', 'block'):
             rel = 'v2raya/%s-%s.txt' % (name, action)
             t = read(out, rel)
             if t is not None:
                 check_v2raya(rel, t, action, c_doms, c_nets, C)
 
-    # Наборы списков точечного обхода (geoblock, rkn, geoblock_rkn): WireGuard proxy-ips, Happ proxy, v2rayA geoblock-proxy
+    # Наборы списков точечного обхода (geoblock, rkn, geoblock_rkn):
+    # WireGuard proxy-ips, Happ (direct/block/proxy), v2rayA geoblock-{direct,block,proxy}
     b_combos = []
     for mask in range(1, 1 << len(bypass_files)):
         b_combos.append([f for i, f in enumerate(bypass_files) if mask >> i & 1])
@@ -470,16 +485,17 @@ def main():
                 bad('%s: не одна строка «AllowedIPs = …»' % rel)
             else:
                 got_nets = [x for x in (net(s.strip(), rel) for s in t[13:].split(',')) if x]
-                if got_nets != c_nets:
+                if not got_nets or got_nets != c_nets:
                     bad('%s: сети не совпадают со схлопнутым bypass-списком (%d != %d)' % (
                         rel, len(got_nets), len(c_nets)))
-        for dns, sfx in C['HAPP_DNS_SFX'].items():
-            check_happ(out, 'happ/%s-proxy%s.json' % (name, sfx), c, 'proxy', dns, C)
-        if c == ['geoblock']:
-            rel = 'v2raya/geoblock-proxy.txt'
-            t = read(out, rel)
-            if t is not None:
-                check_v2raya(rel, t, 'proxy', c_doms, c_nets, C)
+        for action in ('direct', 'block', 'proxy'):
+            for dns, sfx in C['HAPP_DNS_SFX'].items():
+                check_happ(out, 'happ/%s-%s%s.json' % (name, action, sfx), c, action, dns, C)
+            if c == ['geoblock']:
+                rel = 'v2raya/geoblock-%s.txt' % action
+                t = read(out, rel)
+                if t is not None:
+                    check_v2raya(rel, t, action, c_doms, c_nets, C)
 
     # Объединённые наборы mihomo и sing-box (runet, ru-core)
     for slug, groups in C['BUNDLES'].items():

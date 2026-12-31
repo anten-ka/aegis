@@ -44,7 +44,7 @@
 | Популярные сервисы и ИИ | `geoblock` | YouTube, Discord, Telegram, ChatGPT/Claude/Gemini, GitHub, соцсети и сервисы с геоограничениями (`roscomvpn-geosite` + `Re-filter-lists` `community` + `discord_ips` + CIDR Telegram) |
 | Реестр РКН (Re:filter) | `rkn` | полная база заблокированных доменов и IP из `1andrevich/Re-filter-lists` (`domains_all.lst`, `ipsum.lst`) |
 
-Из обоих списков обхода (`geoblock`, `rkn`) на каждой сборке автоматически исключаются все домены и поддомены 4 списков рунета, `*.gov.ru`, банки РФ, Яндекс, ВК, маркетплейсы, общие зоны (`RU_ZONES`, `HOSTING`), IP-чекеры, частные сети (`LAN4`/`LAN6`) и собственные сети AS рунета. Для `geoblock` и `rkn` никогда не выпускаются серверные `-block`-файлы. Объединённый набор обоих списков — `bypass`.
+Из обоих списков обхода (`geoblock`, `rkn`) на каждой сборке автоматически исключаются все домены и поддомены 4 списков рунета, `*.gov.ru`, банки РФ, Яндекс, ВК, маркетплейсы, общие зоны (`RU_ZONES`, `HOSTING`), IP-чекеры, частные сети (`LAN4`/`LAN6`) и собственные сети AS рунета. Объединённый набор обоих списков — `bypass`.
 
 ВК: целиком в список попадают только собственные сети порталов VK. AS47764 — облако VK Cloud, где живут сайты чужих
 компаний, поэтому из неё берутся только адреса самих сервисов, а не вся сеть.
@@ -65,14 +65,14 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
 | `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` (плюс объединённые `runet-*`, `ru-core-*`, `bypass-*`) |
 | `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing, Podkop): домены (плюс объединённые `runet`, `ru-core`, `bypass`). `.srs` — двоичный, версия 2 |
 | `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 (плюс объединённые `runet`, `ru-core`, `bypass`) |
-| `v2raya/<набор>-direct.txt`, `v2raya/<набор>-block.txt`, `v2raya/geoblock-proxy.txt` | v2rayA: самодостаточные правила RoutingA (все 15 наборов рунета × 2 действия + `geoblock-proxy.txt`, < 512 КБ, автообновление по URL раз в 24 ч); для `rkn`/`bypass` — компактные `presets/v2raya/{geoblock,rkn,bypass}-ext-proxy.txt` (< 1 КБ, через `.dat`) |
+| `v2raya/<набор>-{direct,block,proxy}.txt` | v2rayA: самодостаточные правила RoutingA (все 15 наборов рунета + `geoblock` × 3 действия = 48 файлов, < 512 КБ, автообновление по URL раз в 24 ч); для `rkn`/`bypass` — компактные `presets/v2raya/{geoblock,rkn,bypass}-ext-proxy.txt` (< 1 КБ, через `.dat`) |
 | `presets/` и `presets/index.json` | постоянные человекочитаемые пресеты для XKeen 2.3+, v2rayA, OpenWrt, sing-box 1.14, mihomo, Xray, Happ/INCY и WireGuard (рунет и точечный обход `geoblock`/`bypass`) |
-| `happ/<набор>-direct.json`, `happ/<набор>-block.json`, `happ/{geoblock,rkn,geoblock_rkn}-proxy.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY: напрямую (`GlobalProxy: "true"`), блокировать или только обход в VPN (`GlobalProxy: "false"`, `ProxySites`/`ProxyIp`), 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
+| `happ/<набор>-{direct,block,proxy}.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY для всех 15 наборов рунета и 3 наборов обхода: напрямую/блокировать (`GlobalProxy: "true"`) или только выбранное через VPN (`GlobalProxy: "false"`, `ProxySites`/`ProxyIp`), 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
 | `shadowrocket/<список>.list` | Shadowrocket: `DOMAIN-SUFFIX` и `IP-CIDR …,no-resolve` для RULE-SET |
 | `amnezia/<список>.json` | приложение AmneziaVPN: раздельное туннелирование (только IPv4) |
 | `wireguard/<набор>-allowedips-compact.txt` | WireGuard, AmneziaWG: `AllowedIPs` без собственных сетей сервисов рунета |
 | `wireguard/<набор>-allowedips-full.txt` | то же, без всех адресов из списка рунета |
-| `wireguard/{geoblock,rkn,geoblock_rkn}-proxy-ips.txt` | WireGuard, AmneziaWG: прямой список `AllowedIPs` (в туннель идут только заблокированные подсети) |
+| `wireguard/<набор>-proxy-ips.txt` | WireGuard, AmneziaWG: прямой список `AllowedIPs` (в туннель идут только подсети выбранных списков — все 15 наборов рунета и 3 набора обхода) |
 | `lists/<список>-v4.txt`, `lists/<список>-v6.txt` | сети одной строкой на сеть — для своих скриптов, nftables, роутеров |
 | `lists/<список>_with_comments.txt` | то же с пояснением: сервис, владелец сети, правило |
 | `scripts/aegis-update.sh` | обновление `.dat` на сервере: с проверкой SHA-256 и без лишних перезапусков |

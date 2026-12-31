@@ -1403,6 +1403,11 @@
    "count": 6835,
    "size": 133969
   },
+  "wireguard/yandex-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 745,
+   "size": 14309
+  },
   "happ/yandex-direct.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -1443,6 +1448,26 @@
    "count": 845,
    "size": 18911
   },
+  "happ/yandex-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 711
+  },
+  "happ/yandex-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 703
+  },
+  "happ/yandex-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 533
+  },
+  "v2raya/yandex-proxy.txt": {
+   "core": "v2rayA",
+   "count": 845,
+   "size": 19025
+  },
   "wireguard/ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1263,
@@ -1452,6 +1477,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 20847,
    "size": 398433
+  },
+  "wireguard/ru-services-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 2622,
+   "size": 47882
   },
   "happ/ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -1493,6 +1523,26 @@
    "count": 2929,
    "size": 64230
   },
+  "happ/ru-services-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 726
+  },
+  "happ/ru-services-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 718
+  },
+  "happ/ru-services-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 548
+  },
+  "v2raya/ru-services-proxy.txt": {
+   "core": "v2rayA",
+   "count": 2929,
+   "size": 64344
+  },
   "wireguard/vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 418,
@@ -1502,6 +1552,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 4816,
    "size": 90523
+  },
+  "wireguard/vk-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 494,
+   "size": 9121
   },
   "happ/vk-direct.json": {
    "core": "Happ / INCY",
@@ -1543,6 +1598,26 @@
    "count": 557,
    "size": 12090
   },
+  "happ/vk-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 699
+  },
+  "happ/vk-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 691
+  },
+  "happ/vk-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 521
+  },
+  "v2raya/vk-proxy.txt": {
+   "core": "v2rayA",
+   "count": 557,
+   "size": 12204
+  },
   "wireguard/whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 943,
@@ -1552,6 +1627,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 4047,
    "size": 75142
+  },
+  "wireguard/whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 302,
+   "size": 5585
   },
   "happ/whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -1593,6 +1673,26 @@
    "count": 783,
    "size": 17111
   },
+  "happ/whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 733
+  },
+  "happ/whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 725
+  },
+  "happ/whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 555
+  },
+  "v2raya/whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 783,
+   "size": 17225
+  },
   "wireguard/yandex_ru-services-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1377,
@@ -1602,6 +1702,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 26101,
    "size": 505728
+  },
+  "wireguard/yandex_ru-services-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3344,
+   "size": 61741
   },
   "happ/yandex_ru-services-direct.json": {
    "core": "Happ / INCY",
@@ -1643,6 +1748,26 @@
    "count": 3744,
    "size": 82148
   },
+  "happ/yandex_ru-services-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 767
+  },
+  "happ/yandex_ru-services-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 759
+  },
+  "happ/yandex_ru-services-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 589
+  },
+  "v2raya/yandex_ru-services-proxy.txt": {
+   "core": "v2rayA",
+   "count": 3744,
+   "size": 82262
+  },
   "wireguard/yandex_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 565,
@@ -1652,6 +1777,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 10540,
    "size": 204840
+  },
+  "wireguard/yandex_vk-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 1226,
+   "size": 23165
   },
   "happ/yandex_vk-direct.json": {
    "core": "Happ / INCY",
@@ -1693,6 +1823,26 @@
    "count": 1385,
    "size": 30366
   },
+  "happ/yandex_vk-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 740
+  },
+  "happ/yandex_vk-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 732
+  },
+  "happ/yandex_vk-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 562
+  },
+  "v2raya/yandex_vk-proxy.txt": {
+   "core": "v2rayA",
+   "count": 1385,
+   "size": 30480
+  },
   "wireguard/ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1424,
@@ -1702,6 +1852,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 23941,
    "size": 460107
+  },
+  "wireguard/ru-services_vk-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3092,
+   "size": 56535
   },
   "happ/ru-services_vk-direct.json": {
    "core": "Happ / INCY",
@@ -1743,6 +1898,26 @@
    "count": 3461,
    "size": 75545
   },
+  "happ/ru-services_vk-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 755
+  },
+  "happ/ru-services_vk-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 747
+  },
+  "happ/ru-services_vk-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 577
+  },
+  "v2raya/ru-services_vk-proxy.txt": {
+   "core": "v2rayA",
+   "count": 3461,
+   "size": 75659
+  },
   "wireguard/yandex_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 943,
@@ -1752,6 +1927,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 10133,
    "size": 196832
+  },
+  "wireguard/yandex_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 1028,
+   "size": 19548
   },
   "happ/yandex_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -1793,6 +1973,26 @@
    "count": 1547,
    "size": 33919
   },
+  "happ/yandex_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 774
+  },
+  "happ/yandex_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 766
+  },
+  "happ/yandex_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 596
+  },
+  "v2raya/yandex_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 1547,
+   "size": 34033
+  },
   "wireguard/ru-services_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1579,
@@ -1802,6 +2002,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 22550,
    "size": 434364
+  },
+  "wireguard/ru-services_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 2815,
+   "size": 51477
   },
   "happ/ru-services_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -1843,6 +2048,26 @@
    "count": 3475,
    "size": 75078
   },
+  "happ/ru-services_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 789
+  },
+  "happ/ru-services_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 781
+  },
+  "happ/ru-services_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 611
+  },
+  "v2raya/ru-services_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 3475,
+   "size": 75192
+  },
   "wireguard/vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 980,
@@ -1852,6 +2077,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 7331,
    "size": 137443
+  },
+  "wireguard/vk_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 737,
+   "size": 13599
   },
   "happ/vk_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -1893,6 +2123,26 @@
    "count": 1230,
    "size": 26588
   },
+  "happ/vk_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 762
+  },
+  "happ/vk_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 754
+  },
+  "happ/vk_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 584
+  },
+  "v2raya/vk_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 1230,
+   "size": 26702
+  },
   "wireguard/yandex_ru-services_vk-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1522,
@@ -1902,6 +2152,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 28810,
    "size": 559093
+  },
+  "wireguard/yandex_ru-services_vk-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3803,
+   "size": 70180
   },
   "happ/yandex_ru-services_vk-direct.json": {
    "core": "Happ / INCY",
@@ -1943,6 +2198,26 @@
    "count": 4261,
    "size": 93127
   },
+  "happ/yandex_ru-services_vk-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 796
+  },
+  "happ/yandex_ru-services_vk-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 788
+  },
+  "happ/yandex_ru-services_vk-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 618
+  },
+  "v2raya/yandex_ru-services_vk-proxy.txt": {
+   "core": "v2rayA",
+   "count": 4261,
+   "size": 93241
+  },
   "wireguard/yandex_ru-services_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1579,
@@ -1952,6 +2227,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 27914,
    "size": 543515
+  },
+  "wireguard/yandex_ru-services_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3538,
+   "size": 65384
   },
   "happ/yandex_ru-services_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -1993,6 +2273,26 @@
    "count": 4236,
    "size": 91824
   },
+  "happ/yandex_ru-services_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 830
+  },
+  "happ/yandex_ru-services_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 822
+  },
+  "happ/yandex_ru-services_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 652
+  },
+  "v2raya/yandex_ru-services_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 4236,
+   "size": 91938
+  },
   "wireguard/yandex_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 980,
@@ -2002,6 +2302,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 13067,
    "size": 252557
+  },
+  "wireguard/yandex_vk_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 1459,
+   "size": 27494
   },
   "happ/yandex_vk_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -2043,6 +2348,26 @@
    "count": 1990,
    "size": 43324
   },
+  "happ/yandex_vk_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 803
+  },
+  "happ/yandex_vk_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 795
+  },
+  "happ/yandex_vk_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 625
+  },
+  "v2raya/yandex_vk_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 1990,
+   "size": 43438
+  },
   "wireguard/ru-services_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1614,
@@ -2052,6 +2377,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 25079,
    "size": 483056
+  },
+  "wireguard/ru-services_vk_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3236,
+   "size": 59224
   },
   "happ/ru-services_vk_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -2093,6 +2423,26 @@
    "count": 3908,
    "size": 84248
   },
+  "happ/ru-services_vk_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 818
+  },
+  "happ/ru-services_vk_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 810
+  },
+  "happ/ru-services_vk_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 3,
+   "size": 640
+  },
+  "v2raya/ru-services_vk_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 3908,
+   "size": 84362
+  },
   "wireguard/yandex_ru-services_vk_whitelist-allowedips-compact.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 1614,
@@ -2102,6 +2452,11 @@
    "core": "WireGuard / AmneziaWG",
    "count": 30242,
    "size": 588122
+  },
+  "wireguard/yandex_ru-services_vk_whitelist-proxy-ips.txt": {
+   "core": "WireGuard / AmneziaWG",
+   "count": 3955,
+   "size": 73063
   },
   "happ/yandex_ru-services_vk_whitelist-direct.json": {
    "core": "Happ / INCY",
@@ -2143,10 +2498,70 @@
    "count": 4665,
    "size": 100922
   },
+  "happ/yandex_ru-services_vk_whitelist-proxy.json": {
+   "core": "Happ / INCY",
+   "count": 4,
+   "size": 859
+  },
+  "happ/yandex_ru-services_vk_whitelist-proxy-gg.json": {
+   "core": "Happ / INCY",
+   "count": 4,
+   "size": 851
+  },
+  "happ/yandex_ru-services_vk_whitelist-proxy-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 4,
+   "size": 681
+  },
+  "v2raya/yandex_ru-services_vk_whitelist-proxy.txt": {
+   "core": "v2rayA",
+   "count": 4665,
+   "size": 101036
+  },
   "wireguard/geoblock-proxy-ips.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 927,
    "size": 16407
+  },
+  "happ/geoblock-direct.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 739
+  },
+  "happ/geoblock-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 731
+  },
+  "happ/geoblock-direct-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 561
+  },
+  "v2raya/geoblock-direct.txt": {
+   "core": "v2rayA",
+   "count": 2369,
+   "size": 55287
+  },
+  "happ/geoblock-block.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 737
+  },
+  "happ/geoblock-block-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 729
+  },
+  "happ/geoblock-block-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 559
+  },
+  "v2raya/geoblock-block.txt": {
+   "core": "v2rayA",
+   "count": 2369,
+   "size": 55092
   },
   "happ/geoblock-proxy.json": {
    "core": "Happ / INCY",
@@ -2173,6 +2588,36 @@
    "count": 25274,
    "size": 460411
   },
+  "happ/rkn-direct.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 725
+  },
+  "happ/rkn-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 717
+  },
+  "happ/rkn-direct-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 547
+  },
+  "happ/rkn-block.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 723
+  },
+  "happ/rkn-block-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 715
+  },
+  "happ/rkn-block-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 545
+  },
   "happ/rkn-proxy.json": {
    "core": "Happ / INCY",
    "count": 1,
@@ -2192,6 +2637,36 @@
    "core": "WireGuard / AmneziaWG",
    "count": 25278,
    "size": 460486
+  },
+  "happ/geoblock_rkn-direct.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 793
+  },
+  "happ/geoblock_rkn-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 785
+  },
+  "happ/geoblock_rkn-direct-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 615
+  },
+  "happ/geoblock_rkn-block.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 791
+  },
+  "happ/geoblock_rkn-block-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 783
+  },
+  "happ/geoblock_rkn-block-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 613
   },
   "happ/geoblock_rkn-proxy.json": {
    "core": "Happ / INCY",

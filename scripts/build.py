@@ -1085,7 +1085,7 @@ def export_cores(out, entries, doms, prev, gen):
             json.dumps({'version': 2, 'rules': [{'ip_cidr': [str(n) for n in b_nets]}]}, indent=1) + '\n',
             len(b_nets), 'sing-box')
     # WireGuard: одна строка AllowedIPs на туннель — каждый набор списков отдельным файлом.
-    # Happ и INCY: один активный профиль — тоже на каждый набор, «напрямую» и «блокировать».
+    # Happ и INCY: один активный профиль — на каждый набор, все 3 направления (direct, block, proxy).
     # v2rayA: самодостаточный RoutingA на каждый набор и действие (прямая ссылка с автообновлением 24ч).
     wg_cache = {}
     happ_cache = {}
@@ -1100,7 +1100,11 @@ def export_cores(out, entries, doms, prev, gen):
             put('wireguard/%s-allowedips-%s.txt' % (name, kind), txt, len(a), 'WireGuard / AmneziaWG')
         c_doms = dedup_domains(d for g in c for d in doms[g])
         c_nets = merge_nets(c, nets)
-        for action in ('direct', 'block'):
+        # WireGuard proxy-ips для наборов рунета (например, доступ к РФ из-за границы через VPN в РФ).
+        wp_txt = 'AllowedIPs = %s\n' % ', '.join(map(str, c_nets))
+        wg_cache[(name, 'proxy')] = (wp_txt, len(c_nets))
+        put('wireguard/%s-proxy-ips.txt' % name, wp_txt, len(c_nets), 'WireGuard / AmneziaWG')
+        for action in ('direct', 'block', 'proxy'):
             for dns, sfx in HAPP_DNS_SFX.items():
                 h_txt = json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n'
                 happ_cache[(name, action, dns)] = h_txt
@@ -1108,7 +1112,8 @@ def export_cores(out, entries, doms, prev, gen):
             v_txt = v2raya_routinga(name, action, c_doms, c_nets)
             v2raya_cache[(name, action)] = (v_txt, len(c_doms) + len(c_nets))
             put('v2raya/%s-%s.txt' % (name, action), v_txt, len(c_doms) + len(c_nets), 'v2rayA')
-    # Точечный обход (geoblock, rkn, geoblock_rkn): ТОЛЬКО действие proxy (без server block!).
+    # Точечный обход (geoblock, rkn, geoblock_rkn): WireGuard proxy-ips, Happ (direct/block/proxy),
+    # v2rayA самодостаточный только для geoblock (direct/block/proxy < 512 KiB; rkn -> только ext:.dat).
     for c in bypass_combos():
         name = combo_name(c)
         c_doms = dedup_domains(d for g in c for d in doms[g])
@@ -1117,16 +1122,17 @@ def export_cores(out, entries, doms, prev, gen):
         w_txt = 'AllowedIPs = %s\n' % ', '.join(map(str, c_nets))
         wg_cache[(name, 'proxy')] = (w_txt, len(c_nets))
         put('wireguard/%s-proxy-ips.txt' % name, w_txt, len(c_nets), 'WireGuard / AmneziaWG')
-        # Happ / INCY: GlobalProxy=false + ProxySites/ProxyIp + split DNS.
-        for dns, sfx in HAPP_DNS_SFX.items():
-            h_txt = json.dumps(happ_profile(c, 'proxy', stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n'
-            happ_cache[(name, 'proxy', dns)] = h_txt
-            put('happ/%s-proxy%s.json' % (name, sfx), h_txt, len(c), 'Happ / INCY')
-        # v2rayA: самодостаточный RoutingA только для geoblock (< 512 KiB; rkn ~80k доменов -> только ext:.dat).
-        if c == ['geoblock']:
-            v_txt = v2raya_routinga(name, 'proxy', c_doms, c_nets)
-            v2raya_cache[(name, 'proxy')] = (v_txt, len(c_doms) + len(c_nets))
-            put('v2raya/%s-proxy.txt' % name, v_txt, len(c_doms) + len(c_nets), 'v2rayA')
+        # Happ / INCY: все 3 направления (proxy: GlobalProxy=false; direct/block: GlobalProxy=true).
+        for action in ('direct', 'block', 'proxy'):
+            for dns, sfx in HAPP_DNS_SFX.items():
+                h_txt = json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n'
+                happ_cache[(name, action, dns)] = h_txt
+                put('happ/%s-%s%s.json' % (name, action, sfx), h_txt, len(c), 'Happ / INCY')
+            # v2rayA: самодостаточный RoutingA только для geoblock (< 512 KiB; rkn ~75k доменов -> только ext:.dat).
+            if c == ['geoblock']:
+                v_txt = v2raya_routinga(name, action, c_doms, c_nets)
+                v2raya_cache[(name, action)] = (v_txt, len(c_doms) + len(c_nets))
+                put('v2raya/%s-%s.txt' % (name, action), v_txt, len(c_doms) + len(c_nets), 'v2rayA')
     # Постоянные человекочитаемые пресеты (presets/).
     put('presets/xkeen/xkeen.json', json.dumps(xkeen_config_json(), ensure_ascii=False, indent=2) + '\n', 2, 'XKeen')
     for mode in ('hybrid', 'tproxy', 'redirect'):
