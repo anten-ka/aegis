@@ -377,7 +377,7 @@ def main():
             if got != want:
                 bad('%s: не совпадает со списком' % rel)
 
-    # Антипересечение и безопасность bypass-списков (geoblock, rkn)
+    # Антипересечение и безопасность bypass-списков (geoblock, refilter)
     runet_dom_set = {d for f in runet_files for d in doms[f]} | set(C['BYPASS_FORBIDDEN_DOMAINS'])
     runet_all_nets = [n for f in runet_files for n in ips[f]]
     excl4 = list(C['LAN4']) + list(C['BYPASS_RESERVED4']) + [n for n in runet_all_nets if n.version == 4]
@@ -400,10 +400,10 @@ def main():
         ):
             if os.path.exists(os.path.join(out, forbidden_rel)):
                 bad('%s: запрещённый файл для bypass-списка' % forbidden_rel)
-    for rkn_v2 in ('v2raya/rkn-direct.txt', 'v2raya/rkn-block.txt', 'v2raya/rkn-proxy.txt',
-                   'v2raya/geoblock_rkn-direct.txt', 'v2raya/geoblock_rkn-block.txt', 'v2raya/geoblock_rkn-proxy.txt'):
-        if os.path.exists(os.path.join(out, rkn_v2)):
-            bad('%s: для rkn самодостаточный v2rayA не должен выпускаться (превышает лимит; только ext:.dat)' % rkn_v2)
+    for rf_v2 in ('v2raya/refilter-direct.txt', 'v2raya/refilter-block.txt', 'v2raya/refilter-proxy.txt',
+                  'v2raya/geoblock_refilter-direct.txt', 'v2raya/geoblock_refilter-block.txt', 'v2raya/geoblock_refilter-proxy.txt'):
+        if os.path.exists(os.path.join(out, rf_v2)):
+            bad('%s: для refilter самодостаточный v2rayA не должен выпускаться (превышает лимит; только ext:.dat)' % rf_v2)
     gb_dom_set = set(doms['geoblock'])
     missing_ess = [d for d in C['BYPASS_ESSENTIAL_DOMAINS'] if not is_domain_or_sub(d, gb_dom_set)]
     if missing_ess:
@@ -457,7 +457,7 @@ def main():
             if t is not None:
                 check_v2raya(rel, t, action, c_doms, c_nets, C)
 
-    # Наборы списков точечного обхода (geoblock, rkn, geoblock_rkn):
+    # Наборы списков точечного обхода (geoblock, refilter, geoblock_refilter):
     # WireGuard proxy-ips, Happ (direct/block/proxy), v2rayA geoblock-{direct,block,proxy}
     b_combos = []
     for mask in range(1, 1 << len(bypass_files)):
@@ -601,11 +601,11 @@ def check_presets(out, C):
             except ValueError as e:
                 bad('%s: %s' % (brel, e))
 
-    # 4. presets/v2raya/{runet-ext-direct,{geoblock,rkn,bypass}-ext-proxy}.txt
+    # 4. presets/v2raya/{runet-ext-direct,{geoblock,refilter,bypass}-ext-proxy}.txt
     ext_specs = [
         ('presets/v2raya/runet-ext-direct.txt', 'direct', C['BUNDLES']['runet']),
         ('presets/v2raya/geoblock-ext-proxy.txt', 'proxy', ('geoblock',)),
-        ('presets/v2raya/rkn-ext-proxy.txt', 'proxy', ('rkn',)),
+        ('presets/v2raya/refilter-ext-proxy.txt', 'proxy', ('refilter',)),
         ('presets/v2raya/bypass-ext-proxy.txt', 'proxy', C['BUNDLES']['bypass']),
     ]
     for rel, ext_act, ext_groups in ext_specs:

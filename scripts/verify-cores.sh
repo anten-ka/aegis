@@ -22,7 +22,7 @@ out="${1:?нужен каталог сборки}"
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-lists=(yandex ru-services vk whitelist geoblock rkn)
+lists=(yandex ru-services vk whitelist geoblock refilter)
 
 get() {  # get <url> <файл> <sha256>
     curl -fsSL --retry 3 --retry-delay 5 -o "$2" "$1"

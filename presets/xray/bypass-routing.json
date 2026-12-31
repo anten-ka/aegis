@@ -39,7 +39,7 @@
         "type": "field",
         "domain": [
           "ext:aegis-site.dat:geoblock",
-          "ext:aegis-site.dat:rkn"
+          "ext:aegis-site.dat:refilter"
         ],
         "outboundTag": "proxy"
       },
@@ -47,7 +47,7 @@
         "type": "field",
         "ip": [
           "ext:aegis-ip.dat:geoblock",
-          "ext:aegis-ip.dat:rkn"
+          "ext:aegis-ip.dat:refilter"
         ],
         "outboundTag": "proxy"
       },

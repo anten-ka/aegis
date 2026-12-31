@@ -39,21 +39,21 @@ LISTS = {
 # В RIPEstat никогда не отправляются; очищаются от пересечений с рунетом, LAN и общими зонами.
 BYPASS_LISTS = {
     'geoblock': 'Популярные сервисы и ИИ',
-    'rkn': 'Реестр РКН (Re:filter)',
+    'refilter': 'Расширенный список (Re:filter)',
 }
 ALL_LISTS = {**LISTS, **BYPASS_LISTS}
 # Код списка в .dat (Xray сверяет без учёта регистра), имя файлов и имя в профиле Happ.
 TAGS = {
     'yandex': 'YANDEX', 'russia': 'RU-SERVICES', 'vk': 'VK', 'whitelist': 'WHITELIST',
-    'geoblock': 'GEOBLOCK', 'rkn': 'RKN',
+    'geoblock': 'GEOBLOCK', 'refilter': 'REFILTER',
 }
 FILE = {
     'yandex': 'yandex', 'russia': 'ru-services', 'vk': 'vk', 'whitelist': 'whitelist',
-    'geoblock': 'geoblock', 'rkn': 'rkn',
+    'geoblock': 'geoblock', 'refilter': 'refilter',
 }
 NAME_EN = {
     'yandex': 'Yandex', 'russia': 'RU services', 'vk': 'VK', 'whitelist': 'RU whitelist and banks',
-    'geoblock': 'Popular blocked services & AI', 'rkn': 'RKN blocklist (Re:filter)',
+    'geoblock': 'Popular services & AI', 'refilter': 'Extended list (Re:filter)',
 }
 BYPASS_ESSENTIAL_DOMAINS = (
     'openai.com', 'chatgpt.com', 'oaistatic.com', 'oaiusercontent.com',
@@ -407,7 +407,7 @@ HAPP_DNS_SFX = {'cf': '', 'gg': '-gg', 'off': '-nodns'}
 BUNDLES = {
     'runet': ('yandex', 'russia', 'vk', 'whitelist'),
     'ru-core': ('yandex', 'russia', 'vk'),
-    'bypass': ('geoblock', 'rkn'),
+    'bypass': ('geoblock', 'refilter'),
 }
 # v2rayA RoutingA: жёсткий предел v2rayA — 1 MiB, держим запас вдвое (512 KiB).
 V2RAYA_MAX_BYTES = 524288
@@ -430,9 +430,9 @@ PRESET_CATALOG = (
     ('block-ru', ('yandex', 'russia', 'vk', 'whitelist'), 'block',
      'Блокировать весь рунет (на сервере)', 'Block all Runet (server)'),
     ('geoblock', ('geoblock',), 'proxy',
-     'Популярные сервисы и ИИ (только обход в VPN)', 'Popular blocked services & AI (bypass via VPN)'),
-    ('bypass', ('geoblock', 'rkn'), 'proxy',
-     'Весь обход: популярные + РКН (только обход в VPN)', 'Full bypass: popular + RKN (bypass via VPN)'),
+     'Популярные сервисы и ИИ (только через VPN)', 'Popular services & AI (via VPN)'),
+    ('bypass', ('geoblock', 'refilter'), 'proxy',
+     'Весь обход: популярные + Re:filter (только через VPN)', 'Full bypass: popular + Re:filter (via VPN)'),
 )
 
 
@@ -867,7 +867,7 @@ def combos():
 
 
 def bypass_combos():
-    """Наборы списков точечного обхода в порядке BYPASS_LISTS: geoblock, rkn, geoblock_rkn."""
+    """Наборы списков точечного обхода в порядке BYPASS_LISTS: geoblock, refilter, geoblock_refilter."""
     return combos_of(BYPASS_LISTS)
 
 
@@ -913,7 +913,7 @@ def load_domains(path, never_names):
 
 
 def load_bypass(in_dir, runet_doms, runet_nets):
-    """Загрузить и очистить списки точечного обхода (geoblock, rkn) без запросов к RIPEstat.
+    """Загрузить и очистить списки точечного обхода (geoblock, refilter) без запросов к RIPEstat.
     Исключаются: любые домены и поддомены из 4 списков рунета, BYPASS_FORBIDDEN_DOMAINS,
     RU_ZONES, HOSTING, CHECKERS_AND_GLOBAL, невалидный HOST, а также все CIDR,
     пересекающиеся с LAN4/LAN6, служебными сетями и любыми сетями/адресами рунета."""
@@ -1072,7 +1072,7 @@ def export_cores(out, entries, doms, prev, gen):
             ''.join('DOMAIN-SUFFIX,%s\n' % d for d in doms[g]) +
             ''.join('IP-CIDR,%s,no-resolve\n' % n for n in nets[g]),
             len(doms[g]) + len(nets[g]), 'Shadowrocket')
-    # Объединённые наборы для sing-box и mihomo: runet, ru-core и bypass (geoblock + rkn).
+    # Объединённые наборы для sing-box и mihomo: runet, ru-core и bypass (geoblock + refilter).
     for slug, groups in BUNDLES.items():
         b_doms = dedup_domains(d for g in groups for d in doms[g])
         b_nets = merge_nets(groups, nets)
@@ -1112,8 +1112,8 @@ def export_cores(out, entries, doms, prev, gen):
             v_txt = v2raya_routinga(name, action, c_doms, c_nets)
             v2raya_cache[(name, action)] = (v_txt, len(c_doms) + len(c_nets))
             put('v2raya/%s-%s.txt' % (name, action), v_txt, len(c_doms) + len(c_nets), 'v2rayA')
-    # Точечный обход (geoblock, rkn, geoblock_rkn): WireGuard proxy-ips, Happ (direct/block/proxy),
-    # v2rayA самодостаточный только для geoblock (direct/block/proxy < 512 KiB; rkn -> только ext:.dat).
+    # Точечный обход (geoblock, refilter, geoblock_refilter): WireGuard proxy-ips, Happ (direct/block/proxy),
+    # v2rayA самодостаточный только для geoblock (direct/block/proxy < 512 KiB; refilter -> только ext:.dat).
     for c in bypass_combos():
         name = combo_name(c)
         c_doms = dedup_domains(d for g in c for d in doms[g])
@@ -1128,7 +1128,7 @@ def export_cores(out, entries, doms, prev, gen):
                 h_txt = json.dumps(happ_profile(c, action, stamp, dns), ensure_ascii=False, separators=(',', ':')) + '\n'
                 happ_cache[(name, action, dns)] = h_txt
                 put('happ/%s-%s%s.json' % (name, action, sfx), h_txt, len(c), 'Happ / INCY')
-            # v2rayA: самодостаточный RoutingA только для geoblock (< 512 KiB; rkn ~75k доменов -> только ext:.dat).
+            # v2rayA: самодостаточный RoutingA только для geoblock (< 512 KiB; refilter ~75k доменов -> только ext:.dat).
             if c == ['geoblock']:
                 v_txt = v2raya_routinga(name, action, c_doms, c_nets)
                 v2raya_cache[(name, action)] = (v_txt, len(c_doms) + len(c_nets))
@@ -1150,7 +1150,7 @@ def export_cores(out, entries, doms, prev, gen):
             json.dumps(bdoc, ensure_ascii=False, indent=2) + '\n', len(bdoc['dns']['servers']), 'XKeen')
     put('presets/v2raya/runet-ext-direct.txt',
         v2raya_ext_routinga('runet', 'direct', runet_groups), len(runet_groups), 'v2rayA')
-    for slug_ext, ext_groups in (('geoblock', ('geoblock',)), ('rkn', ('rkn',)), ('bypass', bypass_groups)):
+    for slug_ext, ext_groups in (('geoblock', ('geoblock',)), ('refilter', ('refilter',)), ('bypass', bypass_groups)):
         put('presets/v2raya/%s-ext-proxy.txt' % slug_ext,
             v2raya_ext_routinga(slug_ext, 'proxy', ext_groups), len(ext_groups), 'v2rayA')
 
@@ -1255,7 +1255,7 @@ def export_cores(out, entries, doms, prev, gen):
             'xkeen_bypass_dns_gg': 'presets/xkeen/bypass-02_dns-gg.json',
             'v2raya_runet_ext': 'presets/v2raya/runet-ext-direct.txt',
             'v2raya_geoblock_ext': 'presets/v2raya/geoblock-ext-proxy.txt',
-            'v2raya_rkn_ext': 'presets/v2raya/rkn-ext-proxy.txt',
+            'v2raya_refilter_ext': 'presets/v2raya/refilter-ext-proxy.txt',
             'v2raya_bypass_ext': 'presets/v2raya/bypass-ext-proxy.txt',
             'singbox_runet_geosite': 'sing-box/geosite-aegis-runet.srs',
             'singbox_runet_geoip': 'sing-box/geoip-aegis-runet.srs',
@@ -1263,8 +1263,8 @@ def export_cores(out, entries, doms, prev, gen):
             'singbox_ru_core_geoip': 'sing-box/geoip-aegis-ru-core.srs',
             'singbox_geoblock_geosite': 'sing-box/geosite-aegis-geoblock.srs',
             'singbox_geoblock_geoip': 'sing-box/geoip-aegis-geoblock.srs',
-            'singbox_rkn_geosite': 'sing-box/geosite-aegis-rkn.srs',
-            'singbox_rkn_geoip': 'sing-box/geoip-aegis-rkn.srs',
+            'singbox_refilter_geosite': 'sing-box/geosite-aegis-refilter.srs',
+            'singbox_refilter_geoip': 'sing-box/geoip-aegis-refilter.srs',
             'singbox_bypass_geosite': 'sing-box/geosite-aegis-bypass.srs',
             'singbox_bypass_geoip': 'sing-box/geoip-aegis-bypass.srs',
             'mihomo_runet_domain': 'mihomo/runet-domain.txt',
@@ -1273,8 +1273,8 @@ def export_cores(out, entries, doms, prev, gen):
             'mihomo_ru_core_ip': 'mihomo/ru-core-ip.txt',
             'mihomo_geoblock_domain': 'mihomo/geoblock-domain.txt',
             'mihomo_geoblock_ip': 'mihomo/geoblock-ip.txt',
-            'mihomo_rkn_domain': 'mihomo/rkn-domain.txt',
-            'mihomo_rkn_ip': 'mihomo/rkn-ip.txt',
+            'mihomo_refilter_domain': 'mihomo/refilter-domain.txt',
+            'mihomo_refilter_ip': 'mihomo/refilter-ip.txt',
             'mihomo_bypass_domain': 'mihomo/bypass-domain.txt',
             'mihomo_bypass_ip': 'mihomo/bypass-ip.txt',
             'aegis_update_sh': 'scripts/aegis-update.sh',
@@ -1526,7 +1526,7 @@ def main():
             fails.append('❌ домены «%s»: %d новых доменов второго уровня за сборку — больше %d'
                          % (title, len(new_b), NEW_BASES_MAX))
 
-    # 5b. Списки точечного обхода (geoblock, rkn) — без RIPEstat, со строгой очисткой от ВСЕХ сетей рунета и LAN.
+    # 5b. Списки точечного обхода (geoblock, refilter) — без RIPEstat, со строгой очисткой от ВСЕХ сетей рунета и LAN.
     runet_all_nets = [n for g in LISTS for n in entries[g]]
     b_doms, b_entries, b_dropped = load_bypass(in_dir, doms, runet_all_nets)
     for g in BYPASS_LISTS:

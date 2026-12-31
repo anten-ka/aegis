@@ -21,7 +21,7 @@ set -euo pipefail
 
 repo="${1:?}"; new="${2:?}"
 lists=(yandex ru-services vk whitelist)
-bypass_lists=(geoblock rkn)
+bypass_lists=(geoblock refilter)
 # Каталоги файлов списков: их берут страница, профили и серверы. От них зависят
 # сообщение коммита и релиз.
 outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket v2raya presets)
@@ -43,15 +43,15 @@ need=(xray/aegis-ip.dat xray/aegis-site.dat xray/aegis-ip.dat.sha256 xray/aegis-
       mihomo/bypass-domain.txt mihomo/bypass-ip.txt
       v2raya/geoblock-direct.txt v2raya/geoblock-block.txt v2raya/geoblock-proxy.txt
       presets/v2raya/geoblock-ext-proxy.txt
-      presets/v2raya/rkn-ext-proxy.txt presets/v2raya/bypass-ext-proxy.txt
+      presets/v2raya/refilter-ext-proxy.txt presets/v2raya/bypass-ext-proxy.txt
       presets/xkeen/geoblock-05_routing.json presets/xkeen/bypass-05_routing.json
       presets/xkeen/bypass-02_dns-cf.json presets/xkeen/bypass-02_dns-gg.json
-      wireguard/geoblock_rkn-proxy-ips.txt)
+      wireguard/geoblock_refilter-proxy-ips.txt)
 all_combo=$(IFS=_; echo "${lists[*]}")
 for act in direct block proxy; do
     for sfx in '' -gg -nodns; do
         need+=("happ/${all_combo}-${act}${sfx}.json")
-        need+=("happ/geoblock_rkn-${act}${sfx}.json")
+        need+=("happ/geoblock_refilter-${act}${sfx}.json")
     done
 done
 for l in "${lists[@]}"; do

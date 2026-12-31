@@ -18,7 +18,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Список | Строк IPv4 | Строк IPv6 | Доменов | Исключено (рунет/зоны) | С прошлой сборки |
 |---|---:|---:|---:|---:|---|
 | **Популярные сервисы и ИИ** | 923 | 4 | 1442 | 9 | первая сборка |
-| **Реестр РКН (Re:filter)** | 25258 | 0 | 74996 | 34 | первая сборка |
+| **Расширенный список (Re:filter)** | 25258 | 0 | 74996 | 34 | первая сборка |
 
 ## Как разобраны адреса сайта
 
@@ -651,12 +651,12 @@ goInstaller на сервере примет не больше 16384 блоко�
 | sing-box | `sing-box/geosite-aegis-geoblock.json` | 1442 | 31 КБ |
 | sing-box | `sing-box/geoip-aegis-geoblock.json` | 927 | 22 КБ |
 | Shadowrocket | `shadowrocket/geoblock.list` | 2369 | 73 КБ |
-| mihomo | `mihomo/rkn-ip.txt` | 25274 | 425 КБ |
-| mihomo | `mihomo/rkn-domain.txt` | 74996 | 1330 КБ |
-| AmneziaVPN | `amnezia/rkn.json` | 25274 | 1289 КБ |
-| sing-box | `sing-box/geosite-aegis-rkn.json` | 74996 | 1697 КБ |
-| sing-box | `sing-box/geoip-aegis-rkn.json` | 25274 | 598 КБ |
-| Shadowrocket | `shadowrocket/rkn.list` | 100270 | 3103 КБ |
+| mihomo | `mihomo/refilter-ip.txt` | 25258 | 425 КБ |
+| mihomo | `mihomo/refilter-domain.txt` | 74996 | 1330 КБ |
+| AmneziaVPN | `amnezia/refilter.json` | 25258 | 1289 КБ |
+| sing-box | `sing-box/geosite-aegis-refilter.json` | 74996 | 1697 КБ |
+| sing-box | `sing-box/geoip-aegis-refilter.json` | 25258 | 598 КБ |
+| Shadowrocket | `shadowrocket/refilter.list` | 100254 | 3103 КБ |
 | mihomo | `mihomo/runet-domain.txt` | 710 | 11 КБ |
 | mihomo | `mihomo/runet-ip.txt` | 3955 | 67 КБ |
 | sing-box | `sing-box/geosite-aegis-runet.json` | 710 | 14 КБ |
@@ -824,14 +824,14 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/geoblock-proxy-gg.json` | 1 | 730 Б |
 | Happ / INCY | `happ/geoblock-proxy-nodns.json` | 1 | 560 Б |
 | v2rayA | `v2raya/geoblock-proxy.txt` | 2369 | 54 КБ |
-| WireGuard / AmneziaWG | `wireguard/rkn-proxy-ips.txt` | 25274 | 450 КБ |
-| Happ / INCY | `happ/rkn-proxy.json` | 1 | 724 Б |
-| Happ / INCY | `happ/rkn-proxy-gg.json` | 1 | 716 Б |
-| Happ / INCY | `happ/rkn-proxy-nodns.json` | 1 | 546 Б |
-| WireGuard / AmneziaWG | `wireguard/geoblock_rkn-proxy-ips.txt` | 25278 | 450 КБ |
-| Happ / INCY | `happ/geoblock_rkn-proxy.json` | 2 | 792 Б |
-| Happ / INCY | `happ/geoblock_rkn-proxy-gg.json` | 2 | 784 Б |
-| Happ / INCY | `happ/geoblock_rkn-proxy-nodns.json` | 2 | 614 Б |
+| WireGuard / AmneziaWG | `wireguard/refilter-proxy-ips.txt` | 25258 | 450 КБ |
+| Happ / INCY | `happ/refilter-proxy.json` | 1 | 724 Б |
+| Happ / INCY | `happ/refilter-proxy-gg.json` | 1 | 716 Б |
+| Happ / INCY | `happ/refilter-proxy-nodns.json` | 1 | 546 Б |
+| WireGuard / AmneziaWG | `wireguard/geoblock_refilter-proxy-ips.txt` | 25262 | 450 КБ |
+| Happ / INCY | `happ/geoblock_refilter-proxy.json` | 2 | 792 Б |
+| Happ / INCY | `happ/geoblock_refilter-proxy-gg.json` | 2 | 784 Б |
+| Happ / INCY | `happ/geoblock_refilter-proxy-nodns.json` | 2 | 614 Б |
 | XKeen | `presets/xkeen/xkeen.json` | 2 | 451 Б |
 | XKeen | `presets/xkeen/03_inbounds-hybrid.json` | 4 | 1 КБ |
 | XKeen | `presets/xkeen/03_inbounds-tproxy.json` | 2 | 754 Б |
@@ -842,7 +842,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | XKeen | `presets/xkeen/bypass-02_dns-gg.json` | 3 | 293 Б |
 | v2rayA | `presets/v2raya/runet-ext-direct.txt` | 4 | 560 Б |
 | v2rayA | `presets/v2raya/geoblock-ext-proxy.txt` | 1 | 457 Б |
-| v2rayA | `presets/v2raya/rkn-ext-proxy.txt` | 1 | 442 Б |
+| v2rayA | `presets/v2raya/refilter-ext-proxy.txt` | 1 | 447 Б |
 | v2rayA | `presets/v2raya/bypass-ext-proxy.txt` | 2 | 505 Б |
 | XKeen | `presets/xkeen/runet-05_routing.json` | 6 | 1 КБ |
 | v2rayA | `presets/v2raya/runet-direct.txt` | 4665 | 99 КБ |

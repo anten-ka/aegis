@@ -1128,8 +1128,8 @@
    "sites": [],
    "outside": []
   },
-  "rkn": {
-   "title": "Реестр РКН (Re:filter)",
+  "refilter": {
+   "title": "Расширенный список (Re:filter)",
    "kind": "bypass",
    "whole": 0,
    "point": 20895,
@@ -1146,12 +1146,12 @@
   "xray/aegis-ip.dat": {
    "core": "Xray",
    "count": 30348,
-   "size": 306249
+   "size": 306254
   },
   "xray/aegis-site.dat": {
    "core": "Xray",
    "count": 77389,
-   "size": 1634226
+   "size": 1634231
   },
   "mihomo/yandex-ip.txt": {
    "core": "mihomo",
@@ -1303,35 +1303,35 @@
    "count": 2369,
    "size": 74824
   },
-  "mihomo/rkn-ip.txt": {
+  "mihomo/refilter-ip.txt": {
    "core": "mihomo",
    "count": 25258,
    "size": 434847
   },
-  "mihomo/rkn-domain.txt": {
+  "mihomo/refilter-domain.txt": {
    "core": "mihomo",
    "count": 74996,
    "size": 1362246
   },
-  "amnezia/rkn.json": {
+  "amnezia/refilter.json": {
    "core": "AmneziaVPN",
    "count": 25258,
    "size": 1318880
   },
-  "sing-box/geosite-aegis-rkn.json": {
+  "sing-box/geosite-aegis-refilter.json": {
    "core": "sing-box",
    "count": 74996,
    "size": 1737294
   },
-  "sing-box/geoip-aegis-rkn.json": {
+  "sing-box/geoip-aegis-refilter.json": {
    "core": "sing-box",
    "count": 25258,
    "size": 611715
   },
-  "shadowrocket/rkn.list": {
+  "shadowrocket/refilter.list": {
    "core": "Shadowrocket",
    "count": 100254,
-   "size": 3177026
+   "size": 3177042
   },
   "mihomo/runet-domain.txt": {
    "core": "mihomo",
@@ -2526,17 +2526,17 @@
   "happ/geoblock-direct.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 739
+   "size": 731
   },
   "happ/geoblock-direct-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 731
+   "size": 723
   },
   "happ/geoblock-direct-nodns.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 561
+   "size": 553
   },
   "v2raya/geoblock-direct.txt": {
    "core": "v2rayA",
@@ -2546,17 +2546,17 @@
   "happ/geoblock-block.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 737
+   "size": 729
   },
   "happ/geoblock-block-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 729
+   "size": 721
   },
   "happ/geoblock-block-nodns.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 559
+   "size": 551
   },
   "v2raya/geoblock-block.txt": {
    "core": "v2rayA",
@@ -2566,122 +2566,122 @@
   "happ/geoblock-proxy.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 738
+   "size": 730
   },
   "happ/geoblock-proxy-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 730
+   "size": 722
   },
   "happ/geoblock-proxy-nodns.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 560
+   "size": 552
   },
   "v2raya/geoblock-proxy.txt": {
    "core": "v2rayA",
    "count": 2369,
    "size": 55206
   },
-  "wireguard/rkn-proxy-ips.txt": {
+  "wireguard/refilter-proxy-ips.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 25258,
    "size": 460117
   },
-  "happ/rkn-direct.json": {
+  "happ/refilter-direct.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 735
+  },
+  "happ/refilter-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 727
+  },
+  "happ/refilter-direct-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 557
+  },
+  "happ/refilter-block.json": {
+   "core": "Happ / INCY",
+   "count": 1,
+   "size": 733
+  },
+  "happ/refilter-block-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
    "size": 725
   },
-  "happ/rkn-direct-gg.json": {
+  "happ/refilter-block-nodns.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 717
+   "size": 555
   },
-  "happ/rkn-direct-nodns.json": {
+  "happ/refilter-proxy.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 547
+   "size": 734
   },
-  "happ/rkn-block.json": {
+  "happ/refilter-proxy-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 723
+   "size": 726
   },
-  "happ/rkn-block-gg.json": {
+  "happ/refilter-proxy-nodns.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 715
+   "size": 556
   },
-  "happ/rkn-block-nodns.json": {
-   "core": "Happ / INCY",
-   "count": 1,
-   "size": 545
-  },
-  "happ/rkn-proxy.json": {
-   "core": "Happ / INCY",
-   "count": 1,
-   "size": 724
-  },
-  "happ/rkn-proxy-gg.json": {
-   "core": "Happ / INCY",
-   "count": 1,
-   "size": 716
-  },
-  "happ/rkn-proxy-nodns.json": {
-   "core": "Happ / INCY",
-   "count": 1,
-   "size": 546
-  },
-  "wireguard/geoblock_rkn-proxy-ips.txt": {
+  "wireguard/geoblock_refilter-proxy-ips.txt": {
    "core": "WireGuard / AmneziaWG",
    "count": 25262,
    "size": 460192
   },
-  "happ/geoblock_rkn-direct.json": {
+  "happ/geoblock_refilter-direct.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 795
+  },
+  "happ/geoblock_refilter-direct-gg.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 787
+  },
+  "happ/geoblock_refilter-direct-nodns.json": {
+   "core": "Happ / INCY",
+   "count": 2,
+   "size": 617
+  },
+  "happ/geoblock_refilter-block.json": {
    "core": "Happ / INCY",
    "count": 2,
    "size": 793
   },
-  "happ/geoblock_rkn-direct-gg.json": {
+  "happ/geoblock_refilter-block-gg.json": {
    "core": "Happ / INCY",
    "count": 2,
    "size": 785
   },
-  "happ/geoblock_rkn-direct-nodns.json": {
+  "happ/geoblock_refilter-block-nodns.json": {
    "core": "Happ / INCY",
    "count": 2,
    "size": 615
   },
-  "happ/geoblock_rkn-block.json": {
+  "happ/geoblock_refilter-proxy.json": {
    "core": "Happ / INCY",
    "count": 2,
-   "size": 791
+   "size": 794
   },
-  "happ/geoblock_rkn-block-gg.json": {
+  "happ/geoblock_refilter-proxy-gg.json": {
    "core": "Happ / INCY",
    "count": 2,
-   "size": 783
+   "size": 786
   },
-  "happ/geoblock_rkn-block-nodns.json": {
+  "happ/geoblock_refilter-proxy-nodns.json": {
    "core": "Happ / INCY",
    "count": 2,
-   "size": 613
-  },
-  "happ/geoblock_rkn-proxy.json": {
-   "core": "Happ / INCY",
-   "count": 2,
-   "size": 792
-  },
-  "happ/geoblock_rkn-proxy-gg.json": {
-   "core": "Happ / INCY",
-   "count": 2,
-   "size": 784
-  },
-  "happ/geoblock_rkn-proxy-nodns.json": {
-   "core": "Happ / INCY",
-   "count": 2,
-   "size": 614
+   "size": 616
   },
   "presets/xkeen/xkeen.json": {
    "core": "XKeen",
@@ -2711,7 +2711,7 @@
   "presets/xkeen/bypass-02_dns-cf.json": {
    "core": "XKeen",
    "count": 3,
-   "size": 293
+   "size": 298
   },
   "presets/xkeen/runet-02_dns-gg.json": {
    "core": "XKeen",
@@ -2721,7 +2721,7 @@
   "presets/xkeen/bypass-02_dns-gg.json": {
    "core": "XKeen",
    "count": 3,
-   "size": 293
+   "size": 298
   },
   "presets/v2raya/runet-ext-direct.txt": {
    "core": "v2rayA",
@@ -2733,15 +2733,15 @@
    "count": 1,
    "size": 457
   },
-  "presets/v2raya/rkn-ext-proxy.txt": {
+  "presets/v2raya/refilter-ext-proxy.txt": {
    "core": "v2rayA",
    "count": 1,
-   "size": 442
+   "size": 457
   },
   "presets/v2raya/bypass-ext-proxy.txt": {
    "core": "v2rayA",
    "count": 2,
-   "size": 505
+   "size": 515
   },
   "presets/xkeen/runet-05_routing.json": {
    "core": "XKeen",
@@ -2921,12 +2921,12 @@
   "presets/happ/geoblock-proxy.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 738
+   "size": 730
   },
   "presets/happ/geoblock-proxy-gg.json": {
    "core": "Happ / INCY",
    "count": 1,
-   "size": 730
+   "size": 722
   },
   "presets/mihomo/geoblock-rules.yaml": {
    "core": "mihomo",
@@ -2951,12 +2951,12 @@
   "presets/xkeen/bypass-05_routing.json": {
    "core": "XKeen",
    "count": 7,
-   "size": 1442
+   "size": 1452
   },
   "presets/happ/bypass-proxy.json": {
    "core": "Happ / INCY",
    "count": 2,
-   "size": 792
+   "size": 794
   },
   "presets/mihomo/bypass-rules.yaml": {
    "core": "mihomo",
@@ -2971,7 +2971,7 @@
   "presets/xray/bypass-routing.json": {
    "core": "Xray",
    "count": 6,
-   "size": 1191
+   "size": 1201
   },
   "presets/wireguard/bypass-proxy-ips.txt": {
    "core": "WireGuard / AmneziaWG",
@@ -2981,7 +2981,7 @@
   "presets/index.json": {
    "core": "Presets",
    "count": 8,
-   "size": 7451
+   "size": 7487
   },
   "lists/yandex-v4.txt": {
    "core": "list",
@@ -3033,12 +3033,12 @@
    "count": 4,
    "size": 71
   },
-  "lists/rkn-v4.txt": {
+  "lists/refilter-v4.txt": {
    "core": "list",
    "count": 25258,
    "size": 434847
   },
-  "lists/rkn-v6.txt": {
+  "lists/refilter-v6.txt": {
    "core": "list",
    "count": 0,
    "size": 0

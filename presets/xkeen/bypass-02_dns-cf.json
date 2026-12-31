@@ -6,7 +6,7 @@
         "address": "1.1.1.1",
         "domains": [
           "ext:aegis-site.dat:geoblock",
-          "ext:aegis-site.dat:rkn"
+          "ext:aegis-site.dat:refilter"
         ],
         "skipFallback": true
       },

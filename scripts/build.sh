@@ -1,6 +1,6 @@
 #!/bin/bash
 # Aegis: сборка списков рунета («Яндекс», «Другие сервисы рунета», «ВК», «RoscomVPN (рунет и банки)»)
-# и списков точечного обхода («Популярные сервисы и ИИ», «Реестр РКН (Re:filter)»).
+# и списков точечного обхода («Популярные сервисы и ИИ», «Расширенный список (Re:filter)»).
 #
 # Скачивание — curl со своим конфигом и повторами (4 попытки, паузы 2, 4, 8 с;
 # повторяем только сетевой сбой и 5xx/429/408 — как сетевой слой goInstaller).
@@ -358,32 +358,32 @@ else
     exit 1
 fi
 
-echo "Точечный обход (rkn): Re-filter domains_all + ipsum" >&2
-if fetch "Re-filter domains_all" "$rf_base/domains_all.lst" "$work/rkn-domains_all.lst" "$cfg" warning; then
-    rkn_dom_mode="live"
-elif [ -s "$prev/mihomo/rkn-domain.txt" ]; then
-    rkn_dom_mode="prev"
-    echo "::warning::rkn домены не скачались — взяты из прошлой сборки" >&2
-    echo "Реестр РКН (домены): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+echo "Точечный обход (refilter): Re-filter domains_all + ipsum" >&2
+if fetch "Re-filter domains_all" "$rf_base/domains_all.lst" "$work/refilter-domains_all.lst" "$cfg" warning; then
+    refilter_dom_mode="live"
+elif [ -s "$prev/mihomo/refilter-domain.txt" ]; then
+    refilter_dom_mode="prev"
+    echo "::warning::refilter домены не скачались — взяты из прошлой сборки" >&2
+    echo "Расширенный список Re:filter (домены): не скачались — взяты из прошлой сборки" >> "$work/never-note"
 else
-    echo "::error::rkn домены не скачались, и прошлого списка rkn нет" >&2
+    echo "::error::refilter домены не скачались, и прошлого списка refilter нет" >&2
     exit 1
 fi
-if fetch "Re-filter ipsum" "$rf_base/ipsum.lst" "$work/rkn-ipsum.lst" "$cfg" warning; then
-    rkn_ip_mode="live"
-elif [ -s "$prev/mihomo/rkn-ip.txt" ]; then
-    rkn_ip_mode="prev"
-    echo "::warning::rkn IP не скачались — взяты из прошлой сборки" >&2
-    echo "Реестр РКН (сети): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+if fetch "Re-filter ipsum" "$rf_base/ipsum.lst" "$work/refilter-ipsum.lst" "$cfg" warning; then
+    refilter_ip_mode="live"
+elif [ -s "$prev/mihomo/refilter-ip.txt" ]; then
+    refilter_ip_mode="prev"
+    echo "::warning::refilter IP не скачались — взяты из прошлой сборки" >&2
+    echo "Расширенный список Re:filter (сети): не скачались — взяты из прошлой сборки" >> "$work/never-note"
 else
-    echo "::error::rkn IP не скачались, и прошлого списка rkn нет" >&2
+    echo "::error::refilter IP не скачались, и прошлого списка refilter нет" >&2
     exit 1
 fi
 
-python3 -I - "$work" "$prev" "$gb_dom_mode" "$gb_ip_mode" "$rkn_dom_mode" "$rkn_ip_mode" <<'PY'
+python3 -I - "$work" "$prev" "$gb_dom_mode" "$gb_ip_mode" "$refilter_dom_mode" "$refilter_ip_mode" <<'PY'
 import os, sys
 
-work, prev, gb_dm, gb_im, rkn_dm, rkn_im = sys.argv[1:7]
+work, prev, gb_dm, gb_im, rf_dm, rf_im = sys.argv[1:7]
 
 
 def read_geosite(path):
@@ -448,22 +448,22 @@ else:
     gb_ips.extend(read_plain(os.path.join(prev, 'mihomo', 'geoblock-ip.txt')))
     gb_ips.extend(read_plain(os.path.join(work, 'tg.txt')))
 
-rkn_doms = ([d.lower().rstrip('.') for d in read_plain(os.path.join(work, 'rkn-domains_all.lst'))]
-            if rkn_dm == 'live' else read_prev_doms('rkn'))
-rkn_ips = (read_plain(os.path.join(work, 'rkn-ipsum.lst'))
-           if rkn_im == 'live' else read_plain(os.path.join(prev, 'mihomo', 'rkn-ip.txt')))
+rf_doms = ([d.lower().rstrip('.') for d in read_plain(os.path.join(work, 'refilter-domains_all.lst'))]
+           if rf_dm == 'live' else read_prev_doms('refilter'))
+rf_ips = (read_plain(os.path.join(work, 'refilter-ipsum.lst'))
+          if rf_im == 'live' else read_plain(os.path.join(prev, 'mihomo', 'refilter-ip.txt')))
 
 for fn, items in (
     ('bypass-geoblock-domains.txt', gb_doms),
     ('bypass-geoblock-ips.txt', gb_ips),
-    ('bypass-rkn-domains.txt', rkn_doms),
-    ('bypass-rkn-ips.txt', rkn_ips),
+    ('bypass-refilter-domains.txt', rf_doms),
+    ('bypass-refilter-ips.txt', rf_ips),
 ):
     with open(os.path.join(work, fn), 'w', encoding='utf-8') as fh:
         fh.write(''.join('%s\n' % x for x in items))
 
-print('bypass raw: geoblock=%d dom / %d ip (%s/%s), rkn=%d dom / %d ip (%s/%s)' % (
-    len(gb_doms), len(gb_ips), gb_dm, gb_im, len(rkn_doms), len(rkn_ips), rkn_dm, rkn_im), file=sys.stderr)
+print('bypass raw: geoblock=%d dom / %d ip (%s/%s), refilter=%d dom / %d ip (%s/%s)' % (
+    len(gb_doms), len(gb_ips), gb_dm, gb_im, len(rf_doms), len(rf_ips), rf_dm, rf_im), file=sys.stderr)
 PY
 
 echo "Разбор: владельцы по RIPE, правила, проверки" >&2

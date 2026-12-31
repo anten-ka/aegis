@@ -17,7 +17,7 @@
     "xkeen_bypass_dns_gg": "presets/xkeen/bypass-02_dns-gg.json",
     "v2raya_runet_ext": "presets/v2raya/runet-ext-direct.txt",
     "v2raya_geoblock_ext": "presets/v2raya/geoblock-ext-proxy.txt",
-    "v2raya_rkn_ext": "presets/v2raya/rkn-ext-proxy.txt",
+    "v2raya_refilter_ext": "presets/v2raya/refilter-ext-proxy.txt",
     "v2raya_bypass_ext": "presets/v2raya/bypass-ext-proxy.txt",
     "singbox_runet_geosite": "sing-box/geosite-aegis-runet.srs",
     "singbox_runet_geoip": "sing-box/geoip-aegis-runet.srs",
@@ -25,8 +25,8 @@
     "singbox_ru_core_geoip": "sing-box/geoip-aegis-ru-core.srs",
     "singbox_geoblock_geosite": "sing-box/geosite-aegis-geoblock.srs",
     "singbox_geoblock_geoip": "sing-box/geoip-aegis-geoblock.srs",
-    "singbox_rkn_geosite": "sing-box/geosite-aegis-rkn.srs",
-    "singbox_rkn_geoip": "sing-box/geoip-aegis-rkn.srs",
+    "singbox_refilter_geosite": "sing-box/geosite-aegis-refilter.srs",
+    "singbox_refilter_geoip": "sing-box/geoip-aegis-refilter.srs",
     "singbox_bypass_geosite": "sing-box/geosite-aegis-bypass.srs",
     "singbox_bypass_geoip": "sing-box/geoip-aegis-bypass.srs",
     "mihomo_runet_domain": "mihomo/runet-domain.txt",
@@ -35,8 +35,8 @@
     "mihomo_ru_core_ip": "mihomo/ru-core-ip.txt",
     "mihomo_geoblock_domain": "mihomo/geoblock-domain.txt",
     "mihomo_geoblock_ip": "mihomo/geoblock-ip.txt",
-    "mihomo_rkn_domain": "mihomo/rkn-domain.txt",
-    "mihomo_rkn_ip": "mihomo/rkn-ip.txt",
+    "mihomo_refilter_domain": "mihomo/refilter-domain.txt",
+    "mihomo_refilter_ip": "mihomo/refilter-ip.txt",
     "mihomo_bypass_domain": "mihomo/bypass-domain.txt",
     "mihomo_bypass_ip": "mihomo/bypass-ip.txt",
     "aegis_update_sh": "scripts/aegis-update.sh"
@@ -152,8 +152,8 @@
     },
     {
       "slug": "geoblock",
-      "title": "Популярные сервисы и ИИ (только обход в VPN)",
-      "title_en": "Popular blocked services & AI (bypass via VPN)",
+      "title": "Популярные сервисы и ИИ (только через VPN)",
+      "title_en": "Popular services & AI (via VPN)",
       "lists": [
         "geoblock"
       ],
@@ -172,11 +172,11 @@
     },
     {
       "slug": "bypass",
-      "title": "Весь обход: популярные + РКН (только обход в VPN)",
-      "title_en": "Full bypass: popular + RKN (bypass via VPN)",
+      "title": "Весь обход: популярные + Re:filter (только через VPN)",
+      "title_en": "Full bypass: popular + Re:filter (via VPN)",
       "lists": [
         "geoblock",
-        "rkn"
+        "refilter"
       ],
       "action": "proxy",
       "files": {
