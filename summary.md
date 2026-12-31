@@ -1,15 +1,15 @@
 # Aegis: маршрутизация к сервисам рунета
 
-**31.12.2026 05:48 UTC** · сборка 99 с · ✅ можно публиковать
+**31.12.2026 11:32 UTC** · сборка 61 с · ✅ можно публиковать
 
 ## Что в списках
 
 | Список | Свои сети целиком | Адресов точечно | Охват, блоков /24 | Строк IPv4 | Строк IPv6 | Доменов | С прошлой сборки |
 |---|---:|---:|---:|---:|---:|---:|---|
 | **Яндекс** | 47 | 743 | 755 | 662 | 83 | 100 | без изменений |
-| **Другие сервисы рунета** | 213 | 2938 | 257 | 2553 | 69 | 307 | +1 / −1 строк |
+| **Другие сервисы рунета** | 213 | 2938 | 257 | 2553 | 69 | 307 | без изменений |
 | **ВК** | 34 | 542 | 248 | 464 | 30 | 63 | без изменений |
-| **RoscomVPN (рунет и банки)** | 189 | 315 | 1105 | 278 | 24 | 481 | +22 / −39 строк |
+| **RoscomVPN (рунет и банки)** | 182 | 334 | 1099 | 294 | 24 | 481 | +41 / −25 строк |
 
 goInstaller на сервере примет не больше 16384 блоков /24 на список. Своя сеть — вся сеть принадлежит сервису по RIPE; точечно — адрес в облаке, у оператора или хостера.
 
@@ -17,8 +17,8 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 | Список | Строк IPv4 | Строк IPv6 | Доменов | Исключено (рунет/зоны) | С прошлой сборки |
 |---|---:|---:|---:|---:|---|
-| **Популярные сервисы и ИИ** | 923 | 4 | 1442 | 9 | первая сборка |
-| **Расширенный список (Re:filter)** | 25258 | 0 | 74996 | 34 | первая сборка |
+| **Популярные сервисы и ИИ** | 923 | 4 | 1442 | 9 | без изменений |
+| **Расширенный список (Re:filter)** | 25258 | 0 | 74996 | 34 | без изменений |
 
 ## Как разобраны адреса сайта
 
@@ -49,14 +49,14 @@ goInstaller на сервере примет не больше 16384 блоко�
 | CDN — не трогаем | 1256 | `█████████████░░░░░░░░░░░` |
 | под вопросом | 210 | `██░░░░░░░░░░░░░░░░░░░░░░` |
 
-**RoscomVPN (рунет и банки)** — 716 адресов с сайта
+**RoscomVPN (рунет и банки)** — 737 адресов с сайта
 
 | Правило | Адресов | |
 |---|---:|---|
-| своя сеть | 30 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
-| адресом | 491 | `████████████████░░░░░░░░` |
-| CDN — не трогаем | 101 | `███░░░░░░░░░░░░░░░░░░░░░` |
-| под вопросом | 94 | `███░░░░░░░░░░░░░░░░░░░░░` |
+| своя сеть | 29 | `█░░░░░░░░░░░░░░░░░░░░░░░` |
+| адресом | 510 | `█████████████████░░░░░░░` |
+| CDN — не трогаем | 102 | `███░░░░░░░░░░░░░░░░░░░░░` |
+| под вопросом | 96 | `███░░░░░░░░░░░░░░░░░░░░░` |
 
 ## Сервисы: что попадает в списки
 
@@ -174,6 +174,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 |---|---|---:|---:|---:|---:|
 | aeroflot.ru | — | 0 | 16 | 0 | 0 |
 | gu-st.ru | — | 0 | 16 | 0 | 0 |
+| wink.ru | — | 0 | 16 | 0 | 0 |
 | rzd.ru | — | 0 | 12 | 0 | 0 |
 | mrgcdn.ru | — | 0 | 10 | 0 | 0 |
 | ibamoscow.ru | — | 0 | 8 | 0 | 0 |
@@ -187,6 +188,8 @@ goInstaller на сервере примет не больше 16384 блоко�
 | vkontakte.ru | — | 0 | 6 | 0 | 0 |
 | vkvideo.ru | — | 0 | 6 | 0 | 0 |
 | yandexadexchange.net | — | 0 | 6 | 0 | 0 |
+| t2.ru | — | 0 | 5 | 0 | 0 |
+| tele2.ru | — | 0 | 5 | 0 | 0 |
 | rncoluminis.ru | — | 0 | 4 | 0 | 0 |
 | ya.ru | — | 0 | 4 | 0 | 0 |
 | yandex.az | — | 0 | 4 | 0 | 0 |
@@ -216,7 +219,6 @@ goInstaller на сервере примет не больше 16384 блоко�
 | rambler.ru | — | 0 | 3 | 0 | 0 |
 | vkcloud-static.ru | — | 0 | 3 | 0 | 0 |
 | wb.ru | AS57073 | 3 | 0 | 0 | 0 |
-| wink.ru | — | 0 | 3 | 0 | 0 |
 | bank.in | — | 0 | 2 | 0 | 0 |
 | clstorage.net | — | 0 | 2 | 0 | 0 |
 | cscampus.ru | — | 0 | 2 | 0 | 0 |
@@ -282,7 +284,6 @@ goInstaller на сервере примет не больше 16384 блоко�
 | 2gis.com | — | 0 | 1 | 0 | 0 |
 | 2gis.ge | — | 0 | 1 | 0 | 0 |
 | 2gis.kg | — | 0 | 1 | 0 | 0 |
-| 2gis.ru | AS197482 | 1 | 0 | 0 | 0 |
 | 2gis.tj | — | 0 | 1 | 0 | 0 |
 | 2gis.uz | — | 0 | 1 | 0 | 0 |
 | 47news.ru | — | 0 | 1 | 0 | 0 |
@@ -344,8 +345,6 @@ goInstaller на сервере примет не больше 16384 блоко�
 | kaluga.ru | — | 0 | 1 | 0 | 0 |
 | kazanexpress.ru | — | 0 | 1 | 0 | 0 |
 | kemerovo.ru | — | 0 | 1 | 0 | 0 |
-| kinescope.io | — | 0 | 1 | 0 | 0 |
-| kinescopecdn.net | — | 0 | 1 | 0 | 0 |
 | kirov.ru | — | 0 | 1 | 0 | 0 |
 | kommersant.ru | — | 0 | 1 | 0 | 0 |
 | kostroma.ru | — | 0 | 1 | 0 | 0 |
@@ -395,12 +394,10 @@ goInstaller на сервере примет не больше 16384 блоко�
 | ssb.msk.ru | — | 0 | 1 | 0 | 0 |
 | surgut.ru | — | 0 | 1 | 0 | 0 |
 | svoy.academy | — | 0 | 1 | 0 | 0 |
-| t2.ru | — | 0 | 1 | 0 | 0 |
 | tagbank.ru | — | 0 | 1 | 0 | 0 |
 | tatarstan.ru | — | 0 | 1 | 0 | 0 |
 | taximaxim.ru | — | 0 | 1 | 0 | 0 |
 | tbank-online.com | — | 0 | 1 | 0 | 0 |
-| tele2.ru | — | 0 | 1 | 0 | 0 |
 | timeweb.cloud | — | 0 | 1 | 0 | 0 |
 | timeweb.com | — | 0 | 1 | 0 | 0 |
 | tips.tips | — | 0 | 1 | 0 | 0 |
@@ -456,6 +453,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 | 2gis.com.cy | — | 0 | 0 | 0 | 2 |
 | 2gis.cz | — | 0 | 0 | 0 | 2 |
 | 2gis.kz | — | 0 | 0 | 0 | 2 |
+| 2gis.ru | — | 0 | 0 | 1 | 0 |
 | 2gis.ua | — | 0 | 0 | 2 | 0 |
 | 5ka.ru | — | 0 | 0 | 1 | 0 |
 | animego.me | — | 0 | 0 | 1 | 0 |
@@ -519,6 +517,8 @@ goInstaller на сервере примет не больше 16384 блоко�
 | kchr.ru | — | 0 | 0 | 1 | 0 |
 | khakassia.ru | — | 0 | 0 | 0 | 1 |
 | khv.ru | — | 0 | 0 | 0 | 1 |
+| kinescope.io | — | 0 | 0 | 0 | 1 |
+| kinescopecdn.net | — | 0 | 0 | 0 | 1 |
 | korona.com | — | 0 | 0 | 2 | 0 |
 | kp.ru | — | 0 | 0 | 0 | 1 |
 | krd.ru | — | 0 | 0 | 1 | 0 |
@@ -607,7 +607,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 Имя покрывает и поддомены. Яндекс — 100, Другие сервисы рунета — 307, ВК — 63, RoscomVPN (рунет и банки) — 481.
 
-Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, dbankcloud.com — 1, adjust.com — 1, yandexcloud.kz — 1.
+Общие домены, где живут чужие сайты и службы, в списки не берём: yandexcloud.net — 638, dbankcloud.ru — 2, adjust.com — 1, dbankcloud.com — 1, yandexcloud.kz — 1.
 
 Зоны с чужими сайтами (com.ru, msk.ru, площадки вроде tilda.ws) целиком в списки не берём: не встретились.
 
@@ -615,7 +615,7 @@ goInstaller на сервере примет не больше 16384 блоко�
 
 Как подключить — README репозитория и [генератор маршрутизации](https://aegis-routing.github.io/).
 
-<details><summary>273 файлов</summary>
+<details><summary>368 файлов</summary>
 
 | Для чего | Файл | Записей | Размер |
 |---|---|---:|---:|
@@ -639,12 +639,12 @@ goInstaller на сервере примет не больше 16384 блоко�
 | sing-box | `sing-box/geosite-aegis-vk.json` | 63 | 1 КБ |
 | sing-box | `sing-box/geoip-aegis-vk.json` | 494 | 12 КБ |
 | Shadowrocket | `shadowrocket/vk.list` | 557 | 19 КБ |
-| mihomo | `mihomo/whitelist-ip.txt` | 302 | 5 КБ |
+| mihomo | `mihomo/whitelist-ip.txt` | 318 | 5 КБ |
 | mihomo | `mihomo/whitelist-domain.txt` | 481 | 6 КБ |
-| AmneziaVPN | `amnezia/whitelist.json` | 278 | 14 КБ |
+| AmneziaVPN | `amnezia/whitelist.json` | 294 | 15 КБ |
 | sing-box | `sing-box/geosite-aegis-whitelist.json` | 481 | 9 КБ |
-| sing-box | `sing-box/geoip-aegis-whitelist.json` | 302 | 7 КБ |
-| Shadowrocket | `shadowrocket/whitelist.list` | 783 | 23 КБ |
+| sing-box | `sing-box/geoip-aegis-whitelist.json` | 318 | 8 КБ |
+| Shadowrocket | `shadowrocket/whitelist.list` | 799 | 23 КБ |
 | mihomo | `mihomo/geoblock-ip.txt` | 927 | 15 КБ |
 | mihomo | `mihomo/geoblock-domain.txt` | 1442 | 24 КБ |
 | AmneziaVPN | `amnezia/geoblock.json` | 923 | 47 КБ |
@@ -653,24 +653,25 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Shadowrocket | `shadowrocket/geoblock.list` | 2369 | 73 КБ |
 | mihomo | `mihomo/refilter-ip.txt` | 25258 | 425 КБ |
 | mihomo | `mihomo/refilter-domain.txt` | 74996 | 1330 КБ |
-| AmneziaVPN | `amnezia/refilter.json` | 25258 | 1289 КБ |
+| AmneziaVPN | `amnezia/refilter.json` | 25258 | 1288 КБ |
 | sing-box | `sing-box/geosite-aegis-refilter.json` | 74996 | 1697 КБ |
-| sing-box | `sing-box/geoip-aegis-refilter.json` | 25258 | 598 КБ |
+| sing-box | `sing-box/geoip-aegis-refilter.json` | 25258 | 597 КБ |
 | Shadowrocket | `shadowrocket/refilter.list` | 100254 | 3103 КБ |
 | mihomo | `mihomo/runet-domain.txt` | 710 | 11 КБ |
-| mihomo | `mihomo/runet-ip.txt` | 3955 | 67 КБ |
+| mihomo | `mihomo/runet-ip.txt` | 3970 | 68 КБ |
 | sing-box | `sing-box/geosite-aegis-runet.json` | 710 | 14 КБ |
-| sing-box | `sing-box/geoip-aegis-runet.json` | 3955 | 95 КБ |
+| sing-box | `sing-box/geoip-aegis-runet.json` | 3970 | 95 КБ |
 | mihomo | `mihomo/ru-core-domain.txt` | 458 | 8 КБ |
 | mihomo | `mihomo/ru-core-ip.txt` | 3803 | 65 КБ |
 | sing-box | `sing-box/geosite-aegis-ru-core.json` | 458 | 11 КБ |
 | sing-box | `sing-box/geoip-aegis-ru-core.json` | 3803 | 91 КБ |
 | mihomo | `mihomo/bypass-domain.txt` | 75770 | 1343 КБ |
-| mihomo | `mihomo/bypass-ip.txt` | 25278 | 425 КБ |
+| mihomo | `mihomo/bypass-ip.txt` | 25262 | 425 КБ |
 | sing-box | `sing-box/geosite-aegis-bypass.json` | 75770 | 1713 КБ |
-| sing-box | `sing-box/geoip-aegis-bypass.json` | 25278 | 598 КБ |
+| sing-box | `sing-box/geoip-aegis-bypass.json` | 25262 | 597 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-compact.txt` | 381 | 5 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex-allowedips-full.txt` | 6835 | 131 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex-proxy-ips.txt` | 745 | 14 КБ |
 | Happ / INCY | `happ/yandex-direct.json` | 1 | 712 Б |
 | Happ / INCY | `happ/yandex-direct-gg.json` | 1 | 704 Б |
 | Happ / INCY | `happ/yandex-direct-nodns.json` | 1 | 534 Б |
@@ -679,8 +680,13 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/yandex-block-gg.json` | 1 | 702 Б |
 | Happ / INCY | `happ/yandex-block-nodns.json` | 1 | 532 Б |
 | v2rayA | `v2raya/yandex-block.txt` | 845 | 18 КБ |
+| Happ / INCY | `happ/yandex-proxy.json` | 1 | 711 Б |
+| Happ / INCY | `happ/yandex-proxy-gg.json` | 1 | 703 Б |
+| Happ / INCY | `happ/yandex-proxy-nodns.json` | 1 | 533 Б |
+| v2rayA | `v2raya/yandex-proxy.txt` | 845 | 19 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-compact.txt` | 1263 | 19 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services-allowedips-full.txt` | 20847 | 389 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services-proxy-ips.txt` | 2622 | 47 КБ |
 | Happ / INCY | `happ/ru-services-direct.json` | 1 | 727 Б |
 | Happ / INCY | `happ/ru-services-direct-gg.json` | 1 | 719 Б |
 | Happ / INCY | `happ/ru-services-direct-nodns.json` | 1 | 549 Б |
@@ -689,8 +695,13 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/ru-services-block-gg.json` | 1 | 717 Б |
 | Happ / INCY | `happ/ru-services-block-nodns.json` | 1 | 547 Б |
 | v2rayA | `v2raya/ru-services-block.txt` | 2929 | 63 КБ |
+| Happ / INCY | `happ/ru-services-proxy.json` | 1 | 726 Б |
+| Happ / INCY | `happ/ru-services-proxy-gg.json` | 1 | 718 Б |
+| Happ / INCY | `happ/ru-services-proxy-nodns.json` | 1 | 548 Б |
+| v2rayA | `v2raya/ru-services-proxy.txt` | 2929 | 63 КБ |
 | WireGuard / AmneziaWG | `wireguard/vk-allowedips-compact.txt` | 418 | 6 КБ |
 | WireGuard / AmneziaWG | `wireguard/vk-allowedips-full.txt` | 4816 | 88 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk-proxy-ips.txt` | 494 | 9 КБ |
 | Happ / INCY | `happ/vk-direct.json` | 1 | 700 Б |
 | Happ / INCY | `happ/vk-direct-gg.json` | 1 | 692 Б |
 | Happ / INCY | `happ/vk-direct-nodns.json` | 1 | 522 Б |
@@ -699,18 +710,28 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/vk-block-gg.json` | 1 | 690 Б |
 | Happ / INCY | `happ/vk-block-nodns.json` | 1 | 520 Б |
 | v2rayA | `v2raya/vk-block.txt` | 557 | 12 КБ |
-| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-compact.txt` | 943 | 14 КБ |
-| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-full.txt` | 4047 | 73 КБ |
+| Happ / INCY | `happ/vk-proxy.json` | 1 | 699 Б |
+| Happ / INCY | `happ/vk-proxy-gg.json` | 1 | 691 Б |
+| Happ / INCY | `happ/vk-proxy-nodns.json` | 1 | 521 Б |
+| v2rayA | `v2raya/vk-proxy.txt` | 557 | 12 КБ |
+| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-compact.txt` | 928 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/whitelist-allowedips-full.txt` | 4094 | 74 КБ |
+| WireGuard / AmneziaWG | `wireguard/whitelist-proxy-ips.txt` | 318 | 6 КБ |
 | Happ / INCY | `happ/whitelist-direct.json` | 1 | 734 Б |
 | Happ / INCY | `happ/whitelist-direct-gg.json` | 1 | 726 Б |
 | Happ / INCY | `happ/whitelist-direct-nodns.json` | 1 | 556 Б |
-| v2rayA | `v2raya/whitelist-direct.txt` | 783 | 17 КБ |
+| v2rayA | `v2raya/whitelist-direct.txt` | 799 | 17 КБ |
 | Happ / INCY | `happ/whitelist-block.json` | 1 | 732 Б |
 | Happ / INCY | `happ/whitelist-block-gg.json` | 1 | 724 Б |
 | Happ / INCY | `happ/whitelist-block-nodns.json` | 1 | 554 Б |
-| v2rayA | `v2raya/whitelist-block.txt` | 783 | 17 КБ |
+| v2rayA | `v2raya/whitelist-block.txt` | 799 | 17 КБ |
+| Happ / INCY | `happ/whitelist-proxy.json` | 1 | 733 Б |
+| Happ / INCY | `happ/whitelist-proxy-gg.json` | 1 | 725 Б |
+| Happ / INCY | `happ/whitelist-proxy-nodns.json` | 1 | 555 Б |
+| v2rayA | `v2raya/whitelist-proxy.txt` | 799 | 17 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-compact.txt` | 1377 | 21 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services-allowedips-full.txt` | 26101 | 494 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services-proxy-ips.txt` | 3344 | 60 КБ |
 | Happ / INCY | `happ/yandex_ru-services-direct.json` | 2 | 768 Б |
 | Happ / INCY | `happ/yandex_ru-services-direct-gg.json` | 2 | 760 Б |
 | Happ / INCY | `happ/yandex_ru-services-direct-nodns.json` | 2 | 590 Б |
@@ -719,8 +740,13 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/yandex_ru-services-block-gg.json` | 2 | 758 Б |
 | Happ / INCY | `happ/yandex_ru-services-block-nodns.json` | 2 | 588 Б |
 | v2rayA | `v2raya/yandex_ru-services-block.txt` | 3744 | 80 КБ |
+| Happ / INCY | `happ/yandex_ru-services-proxy.json` | 2 | 767 Б |
+| Happ / INCY | `happ/yandex_ru-services-proxy-gg.json` | 2 | 759 Б |
+| Happ / INCY | `happ/yandex_ru-services-proxy-nodns.json` | 2 | 589 Б |
+| v2rayA | `v2raya/yandex_ru-services-proxy.txt` | 3744 | 80 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-compact.txt` | 565 | 8 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_vk-allowedips-full.txt` | 10540 | 200 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk-proxy-ips.txt` | 1226 | 23 КБ |
 | Happ / INCY | `happ/yandex_vk-direct.json` | 2 | 741 Б |
 | Happ / INCY | `happ/yandex_vk-direct-gg.json` | 2 | 733 Б |
 | Happ / INCY | `happ/yandex_vk-direct-nodns.json` | 2 | 563 Б |
@@ -729,8 +755,13 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/yandex_vk-block-gg.json` | 2 | 731 Б |
 | Happ / INCY | `happ/yandex_vk-block-nodns.json` | 2 | 561 Б |
 | v2rayA | `v2raya/yandex_vk-block.txt` | 1385 | 30 КБ |
+| Happ / INCY | `happ/yandex_vk-proxy.json` | 2 | 740 Б |
+| Happ / INCY | `happ/yandex_vk-proxy-gg.json` | 2 | 732 Б |
+| Happ / INCY | `happ/yandex_vk-proxy-nodns.json` | 2 | 562 Б |
+| v2rayA | `v2raya/yandex_vk-proxy.txt` | 1385 | 30 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-compact.txt` | 1424 | 22 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services_vk-allowedips-full.txt` | 23941 | 449 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk-proxy-ips.txt` | 3092 | 55 КБ |
 | Happ / INCY | `happ/ru-services_vk-direct.json` | 2 | 756 Б |
 | Happ / INCY | `happ/ru-services_vk-direct-gg.json` | 2 | 748 Б |
 | Happ / INCY | `happ/ru-services_vk-direct-nodns.json` | 2 | 578 Б |
@@ -739,38 +770,58 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/ru-services_vk-block-gg.json` | 2 | 746 Б |
 | Happ / INCY | `happ/ru-services_vk-block-nodns.json` | 2 | 576 Б |
 | v2rayA | `v2raya/ru-services_vk-block.txt` | 3461 | 74 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-compact.txt` | 943 | 14 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-full.txt` | 10133 | 192 КБ |
+| Happ / INCY | `happ/ru-services_vk-proxy.json` | 2 | 755 Б |
+| Happ / INCY | `happ/ru-services_vk-proxy-gg.json` | 2 | 747 Б |
+| Happ / INCY | `happ/ru-services_vk-proxy-nodns.json` | 2 | 577 Б |
+| v2rayA | `v2raya/ru-services_vk-proxy.txt` | 3461 | 74 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-compact.txt` | 928 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-allowedips-full.txt` | 10180 | 193 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_whitelist-proxy-ips.txt` | 1044 | 19 КБ |
 | Happ / INCY | `happ/yandex_whitelist-direct.json` | 2 | 775 Б |
 | Happ / INCY | `happ/yandex_whitelist-direct-gg.json` | 2 | 767 Б |
 | Happ / INCY | `happ/yandex_whitelist-direct-nodns.json` | 2 | 597 Б |
-| v2rayA | `v2raya/yandex_whitelist-direct.txt` | 1547 | 33 КБ |
+| v2rayA | `v2raya/yandex_whitelist-direct.txt` | 1563 | 34 КБ |
 | Happ / INCY | `happ/yandex_whitelist-block.json` | 2 | 773 Б |
 | Happ / INCY | `happ/yandex_whitelist-block-gg.json` | 2 | 765 Б |
 | Happ / INCY | `happ/yandex_whitelist-block-nodns.json` | 2 | 595 Б |
-| v2rayA | `v2raya/yandex_whitelist-block.txt` | 1547 | 33 КБ |
+| v2rayA | `v2raya/yandex_whitelist-block.txt` | 1563 | 33 КБ |
+| Happ / INCY | `happ/yandex_whitelist-proxy.json` | 2 | 774 Б |
+| Happ / INCY | `happ/yandex_whitelist-proxy-gg.json` | 2 | 766 Б |
+| Happ / INCY | `happ/yandex_whitelist-proxy-nodns.json` | 2 | 596 Б |
+| v2rayA | `v2raya/yandex_whitelist-proxy.txt` | 1563 | 34 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-allowedips-compact.txt` | 1579 | 24 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-allowedips-full.txt` | 22550 | 424 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-allowedips-full.txt` | 22573 | 425 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_whitelist-proxy-ips.txt` | 2829 | 51 КБ |
 | Happ / INCY | `happ/ru-services_whitelist-direct.json` | 2 | 790 Б |
 | Happ / INCY | `happ/ru-services_whitelist-direct-gg.json` | 2 | 782 Б |
 | Happ / INCY | `happ/ru-services_whitelist-direct-nodns.json` | 2 | 612 Б |
-| v2rayA | `v2raya/ru-services_whitelist-direct.txt` | 3475 | 74 КБ |
+| v2rayA | `v2raya/ru-services_whitelist-direct.txt` | 3489 | 74 КБ |
 | Happ / INCY | `happ/ru-services_whitelist-block.json` | 2 | 788 Б |
 | Happ / INCY | `happ/ru-services_whitelist-block-gg.json` | 2 | 780 Б |
 | Happ / INCY | `happ/ru-services_whitelist-block-nodns.json` | 2 | 610 Б |
-| v2rayA | `v2raya/ru-services_whitelist-block.txt` | 3475 | 73 КБ |
-| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-compact.txt` | 980 | 14 КБ |
-| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-full.txt` | 7331 | 134 КБ |
+| v2rayA | `v2raya/ru-services_whitelist-block.txt` | 3489 | 74 КБ |
+| Happ / INCY | `happ/ru-services_whitelist-proxy.json` | 2 | 789 Б |
+| Happ / INCY | `happ/ru-services_whitelist-proxy-gg.json` | 2 | 781 Б |
+| Happ / INCY | `happ/ru-services_whitelist-proxy-nodns.json` | 2 | 611 Б |
+| v2rayA | `v2raya/ru-services_whitelist-proxy.txt` | 3489 | 74 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-compact.txt` | 965 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk_whitelist-allowedips-full.txt` | 7375 | 135 КБ |
+| WireGuard / AmneziaWG | `wireguard/vk_whitelist-proxy-ips.txt` | 754 | 14 КБ |
 | Happ / INCY | `happ/vk_whitelist-direct.json` | 2 | 763 Б |
 | Happ / INCY | `happ/vk_whitelist-direct-gg.json` | 2 | 755 Б |
 | Happ / INCY | `happ/vk_whitelist-direct-nodns.json` | 2 | 585 Б |
-| v2rayA | `v2raya/vk_whitelist-direct.txt` | 1230 | 26 КБ |
+| v2rayA | `v2raya/vk_whitelist-direct.txt` | 1247 | 26 КБ |
 | Happ / INCY | `happ/vk_whitelist-block.json` | 2 | 761 Б |
 | Happ / INCY | `happ/vk_whitelist-block-gg.json` | 2 | 753 Б |
 | Happ / INCY | `happ/vk_whitelist-block-nodns.json` | 2 | 583 Б |
-| v2rayA | `v2raya/vk_whitelist-block.txt` | 1230 | 26 КБ |
+| v2rayA | `v2raya/vk_whitelist-block.txt` | 1247 | 26 КБ |
+| Happ / INCY | `happ/vk_whitelist-proxy.json` | 2 | 762 Б |
+| Happ / INCY | `happ/vk_whitelist-proxy-gg.json` | 2 | 754 Б |
+| Happ / INCY | `happ/vk_whitelist-proxy-nodns.json` | 2 | 584 Б |
+| v2rayA | `v2raya/vk_whitelist-proxy.txt` | 1247 | 26 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-compact.txt` | 1522 | 23 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-allowedips-full.txt` | 28810 | 546 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk-proxy-ips.txt` | 3803 | 69 КБ |
 | Happ / INCY | `happ/yandex_ru-services_vk-direct.json` | 3 | 797 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk-direct-gg.json` | 3 | 789 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk-direct-nodns.json` | 3 | 619 Б |
@@ -779,80 +830,124 @@ goInstaller на сервере примет не больше 16384 блоко�
 | Happ / INCY | `happ/yandex_ru-services_vk-block-gg.json` | 3 | 787 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk-block-nodns.json` | 3 | 617 Б |
 | v2rayA | `v2raya/yandex_ru-services_vk-block.txt` | 4261 | 91 КБ |
+| Happ / INCY | `happ/yandex_ru-services_vk-proxy.json` | 3 | 796 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-proxy-gg.json` | 3 | 788 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk-proxy-nodns.json` | 3 | 618 Б |
+| v2rayA | `v2raya/yandex_ru-services_vk-proxy.txt` | 4261 | 91 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-allowedips-compact.txt` | 1579 | 24 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-allowedips-full.txt` | 27914 | 531 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-allowedips-full.txt` | 27937 | 531 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_whitelist-proxy-ips.txt` | 3552 | 64 КБ |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-direct.json` | 3 | 831 Б |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-direct-gg.json` | 3 | 823 Б |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-direct-nodns.json` | 3 | 653 Б |
-| v2rayA | `v2raya/yandex_ru-services_whitelist-direct.txt` | 4236 | 90 КБ |
+| v2rayA | `v2raya/yandex_ru-services_whitelist-direct.txt` | 4250 | 90 КБ |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-block.json` | 3 | 829 Б |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-block-gg.json` | 3 | 821 Б |
 | Happ / INCY | `happ/yandex_ru-services_whitelist-block-nodns.json` | 3 | 651 Б |
-| v2rayA | `v2raya/yandex_ru-services_whitelist-block.txt` | 4236 | 90 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-compact.txt` | 980 | 14 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-full.txt` | 13067 | 247 КБ |
+| v2rayA | `v2raya/yandex_ru-services_whitelist-block.txt` | 4250 | 90 КБ |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-proxy.json` | 3 | 830 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-proxy-gg.json` | 3 | 822 Б |
+| Happ / INCY | `happ/yandex_ru-services_whitelist-proxy-nodns.json` | 3 | 652 Б |
+| v2rayA | `v2raya/yandex_ru-services_whitelist-proxy.txt` | 4250 | 90 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-compact.txt` | 965 | 14 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-allowedips-full.txt` | 13111 | 247 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_vk_whitelist-proxy-ips.txt` | 1476 | 27 КБ |
 | Happ / INCY | `happ/yandex_vk_whitelist-direct.json` | 3 | 804 Б |
 | Happ / INCY | `happ/yandex_vk_whitelist-direct-gg.json` | 3 | 796 Б |
 | Happ / INCY | `happ/yandex_vk_whitelist-direct-nodns.json` | 3 | 626 Б |
-| v2rayA | `v2raya/yandex_vk_whitelist-direct.txt` | 1990 | 42 КБ |
+| v2rayA | `v2raya/yandex_vk_whitelist-direct.txt` | 2007 | 43 КБ |
 | Happ / INCY | `happ/yandex_vk_whitelist-block.json` | 3 | 802 Б |
 | Happ / INCY | `happ/yandex_vk_whitelist-block-gg.json` | 3 | 794 Б |
 | Happ / INCY | `happ/yandex_vk_whitelist-block-nodns.json` | 3 | 624 Б |
-| v2rayA | `v2raya/yandex_vk_whitelist-block.txt` | 1990 | 42 КБ |
+| v2rayA | `v2raya/yandex_vk_whitelist-block.txt` | 2007 | 43 КБ |
+| Happ / INCY | `happ/yandex_vk_whitelist-proxy.json` | 3 | 803 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-proxy-gg.json` | 3 | 795 Б |
+| Happ / INCY | `happ/yandex_vk_whitelist-proxy-nodns.json` | 3 | 625 Б |
+| v2rayA | `v2raya/yandex_vk_whitelist-proxy.txt` | 2007 | 43 КБ |
 | WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-allowedips-compact.txt` | 1614 | 25 КБ |
-| WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-allowedips-full.txt` | 25079 | 472 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-allowedips-full.txt` | 25103 | 472 КБ |
+| WireGuard / AmneziaWG | `wireguard/ru-services_vk_whitelist-proxy-ips.txt` | 3251 | 58 КБ |
 | Happ / INCY | `happ/ru-services_vk_whitelist-direct.json` | 3 | 819 Б |
 | Happ / INCY | `happ/ru-services_vk_whitelist-direct-gg.json` | 3 | 811 Б |
 | Happ / INCY | `happ/ru-services_vk_whitelist-direct-nodns.json` | 3 | 641 Б |
-| v2rayA | `v2raya/ru-services_vk_whitelist-direct.txt` | 3908 | 83 КБ |
+| v2rayA | `v2raya/ru-services_vk_whitelist-direct.txt` | 3923 | 83 КБ |
 | Happ / INCY | `happ/ru-services_vk_whitelist-block.json` | 3 | 817 Б |
 | Happ / INCY | `happ/ru-services_vk_whitelist-block-gg.json` | 3 | 809 Б |
 | Happ / INCY | `happ/ru-services_vk_whitelist-block-nodns.json` | 3 | 639 Б |
-| v2rayA | `v2raya/ru-services_vk_whitelist-block.txt` | 3908 | 82 КБ |
+| v2rayA | `v2raya/ru-services_vk_whitelist-block.txt` | 3923 | 83 КБ |
+| Happ / INCY | `happ/ru-services_vk_whitelist-proxy.json` | 3 | 818 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-proxy-gg.json` | 3 | 810 Б |
+| Happ / INCY | `happ/ru-services_vk_whitelist-proxy-nodns.json` | 3 | 640 Б |
+| v2rayA | `v2raya/ru-services_vk_whitelist-proxy.txt` | 3923 | 83 КБ |
 | WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-allowedips-compact.txt` | 1614 | 25 КБ |
-| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-allowedips-full.txt` | 30242 | 574 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-allowedips-full.txt` | 30266 | 575 КБ |
+| WireGuard / AmneziaWG | `wireguard/yandex_ru-services_vk_whitelist-proxy-ips.txt` | 3970 | 72 КБ |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct.json` | 4 | 860 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct-gg.json` | 4 | 852 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-direct-nodns.json` | 4 | 682 Б |
-| v2rayA | `v2raya/yandex_ru-services_vk_whitelist-direct.txt` | 4665 | 99 КБ |
+| v2rayA | `v2raya/yandex_ru-services_vk_whitelist-direct.txt` | 4680 | 99 КБ |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block.json` | 4 | 858 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block-gg.json` | 4 | 850 Б |
 | Happ / INCY | `happ/yandex_ru-services_vk_whitelist-block-nodns.json` | 4 | 680 Б |
-| v2rayA | `v2raya/yandex_ru-services_vk_whitelist-block.txt` | 4665 | 99 КБ |
+| v2rayA | `v2raya/yandex_ru-services_vk_whitelist-block.txt` | 4680 | 99 КБ |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-proxy.json` | 4 | 859 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-proxy-gg.json` | 4 | 851 Б |
+| Happ / INCY | `happ/yandex_ru-services_vk_whitelist-proxy-nodns.json` | 4 | 681 Б |
+| v2rayA | `v2raya/yandex_ru-services_vk_whitelist-proxy.txt` | 4680 | 99 КБ |
 | WireGuard / AmneziaWG | `wireguard/geoblock-proxy-ips.txt` | 927 | 16 КБ |
-| Happ / INCY | `happ/geoblock-proxy.json` | 1 | 738 Б |
-| Happ / INCY | `happ/geoblock-proxy-gg.json` | 1 | 730 Б |
-| Happ / INCY | `happ/geoblock-proxy-nodns.json` | 1 | 560 Б |
+| Happ / INCY | `happ/geoblock-direct.json` | 1 | 731 Б |
+| Happ / INCY | `happ/geoblock-direct-gg.json` | 1 | 723 Б |
+| Happ / INCY | `happ/geoblock-direct-nodns.json` | 1 | 553 Б |
+| v2rayA | `v2raya/geoblock-direct.txt` | 2369 | 54 КБ |
+| Happ / INCY | `happ/geoblock-block.json` | 1 | 729 Б |
+| Happ / INCY | `happ/geoblock-block-gg.json` | 1 | 721 Б |
+| Happ / INCY | `happ/geoblock-block-nodns.json` | 1 | 551 Б |
+| v2rayA | `v2raya/geoblock-block.txt` | 2369 | 54 КБ |
+| Happ / INCY | `happ/geoblock-proxy.json` | 1 | 730 Б |
+| Happ / INCY | `happ/geoblock-proxy-gg.json` | 1 | 722 Б |
+| Happ / INCY | `happ/geoblock-proxy-nodns.json` | 1 | 552 Б |
 | v2rayA | `v2raya/geoblock-proxy.txt` | 2369 | 54 КБ |
-| WireGuard / AmneziaWG | `wireguard/refilter-proxy-ips.txt` | 25258 | 450 КБ |
-| Happ / INCY | `happ/refilter-proxy.json` | 1 | 724 Б |
-| Happ / INCY | `happ/refilter-proxy-gg.json` | 1 | 716 Б |
-| Happ / INCY | `happ/refilter-proxy-nodns.json` | 1 | 546 Б |
-| WireGuard / AmneziaWG | `wireguard/geoblock_refilter-proxy-ips.txt` | 25262 | 450 КБ |
-| Happ / INCY | `happ/geoblock_refilter-proxy.json` | 2 | 792 Б |
-| Happ / INCY | `happ/geoblock_refilter-proxy-gg.json` | 2 | 784 Б |
-| Happ / INCY | `happ/geoblock_refilter-proxy-nodns.json` | 2 | 614 Б |
+| WireGuard / AmneziaWG | `wireguard/refilter-proxy-ips.txt` | 25258 | 449 КБ |
+| Happ / INCY | `happ/refilter-direct.json` | 1 | 735 Б |
+| Happ / INCY | `happ/refilter-direct-gg.json` | 1 | 727 Б |
+| Happ / INCY | `happ/refilter-direct-nodns.json` | 1 | 557 Б |
+| Happ / INCY | `happ/refilter-block.json` | 1 | 733 Б |
+| Happ / INCY | `happ/refilter-block-gg.json` | 1 | 725 Б |
+| Happ / INCY | `happ/refilter-block-nodns.json` | 1 | 555 Б |
+| Happ / INCY | `happ/refilter-proxy.json` | 1 | 734 Б |
+| Happ / INCY | `happ/refilter-proxy-gg.json` | 1 | 726 Б |
+| Happ / INCY | `happ/refilter-proxy-nodns.json` | 1 | 556 Б |
+| WireGuard / AmneziaWG | `wireguard/geoblock_refilter-proxy-ips.txt` | 25262 | 449 КБ |
+| Happ / INCY | `happ/geoblock_refilter-direct.json` | 2 | 795 Б |
+| Happ / INCY | `happ/geoblock_refilter-direct-gg.json` | 2 | 787 Б |
+| Happ / INCY | `happ/geoblock_refilter-direct-nodns.json` | 2 | 617 Б |
+| Happ / INCY | `happ/geoblock_refilter-block.json` | 2 | 793 Б |
+| Happ / INCY | `happ/geoblock_refilter-block-gg.json` | 2 | 785 Б |
+| Happ / INCY | `happ/geoblock_refilter-block-nodns.json` | 2 | 615 Б |
+| Happ / INCY | `happ/geoblock_refilter-proxy.json` | 2 | 794 Б |
+| Happ / INCY | `happ/geoblock_refilter-proxy-gg.json` | 2 | 786 Б |
+| Happ / INCY | `happ/geoblock_refilter-proxy-nodns.json` | 2 | 616 Б |
 | XKeen | `presets/xkeen/xkeen.json` | 2 | 451 Б |
 | XKeen | `presets/xkeen/03_inbounds-hybrid.json` | 4 | 1 КБ |
 | XKeen | `presets/xkeen/03_inbounds-tproxy.json` | 2 | 754 Б |
 | XKeen | `presets/xkeen/03_inbounds-redirect.json` | 2 | 542 Б |
 | XKeen | `presets/xkeen/runet-02_dns-cf.json` | 3 | 374 Б |
-| XKeen | `presets/xkeen/bypass-02_dns-cf.json` | 3 | 293 Б |
+| XKeen | `presets/xkeen/bypass-02_dns-cf.json` | 3 | 298 Б |
 | XKeen | `presets/xkeen/runet-02_dns-gg.json` | 3 | 374 Б |
-| XKeen | `presets/xkeen/bypass-02_dns-gg.json` | 3 | 293 Б |
+| XKeen | `presets/xkeen/bypass-02_dns-gg.json` | 3 | 298 Б |
 | v2rayA | `presets/v2raya/runet-ext-direct.txt` | 4 | 560 Б |
 | v2rayA | `presets/v2raya/geoblock-ext-proxy.txt` | 1 | 457 Б |
-| v2rayA | `presets/v2raya/refilter-ext-proxy.txt` | 1 | 447 Б |
-| v2rayA | `presets/v2raya/bypass-ext-proxy.txt` | 2 | 505 Б |
+| v2rayA | `presets/v2raya/refilter-ext-proxy.txt` | 1 | 457 Б |
+| v2rayA | `presets/v2raya/bypass-ext-proxy.txt` | 2 | 515 Б |
 | XKeen | `presets/xkeen/runet-05_routing.json` | 6 | 1 КБ |
-| v2rayA | `presets/v2raya/runet-direct.txt` | 4665 | 99 КБ |
+| v2rayA | `presets/v2raya/runet-direct.txt` | 4680 | 99 КБ |
 | Happ / INCY | `presets/happ/runet-direct.json` | 4 | 860 Б |
 | Happ / INCY | `presets/happ/runet-direct-gg.json` | 4 | 852 Б |
 | mihomo | `presets/mihomo/runet-rules.yaml` | 2 | 624 Б |
 | sing-box | `presets/sing-box/runet-rules.json` | 2 | 938 Б |
 | Xray | `presets/xray/runet-routing.json` | 5 | 1 КБ |
 | WireGuard / AmneziaWG | `presets/wireguard/runet-allowedips.txt` | 1614 | 25 КБ |
-| WireGuard / AmneziaWG | `presets/wireguard/runet-allowedips-full.txt` | 30242 | 574 КБ |
+| WireGuard / AmneziaWG | `presets/wireguard/runet-allowedips-full.txt` | 30266 | 575 КБ |
 | XKeen | `presets/xkeen/ru-core-05_routing.json` | 6 | 1 КБ |
 | v2rayA | `presets/v2raya/ru-core-direct.txt` | 4261 | 91 КБ |
 | Happ / INCY | `presets/happ/ru-core-direct.json` | 3 | 797 Б |
@@ -860,12 +955,12 @@ goInstaller на сервере примет не больше 16384 блоко�
 | sing-box | `presets/sing-box/ru-core-rules.json` | 2 | 950 Б |
 | WireGuard / AmneziaWG | `presets/wireguard/ru-core-allowedips.txt` | 1522 | 23 КБ |
 | XKeen | `presets/xkeen/whitelist-05_routing.json` | 6 | 1 КБ |
-| v2rayA | `presets/v2raya/whitelist-direct.txt` | 783 | 17 КБ |
+| v2rayA | `presets/v2raya/whitelist-direct.txt` | 799 | 17 КБ |
 | Happ / INCY | `presets/happ/whitelist-direct.json` | 1 | 734 Б |
 | mihomo | `presets/mihomo/whitelist-rules.yaml` | 2 | 660 Б |
 | sing-box | `presets/sing-box/whitelist-rules.json` | 2 | 962 Б |
 | Xray | `presets/xray/whitelist-routing.json` | 5 | 941 Б |
-| WireGuard / AmneziaWG | `presets/wireguard/whitelist-allowedips.txt` | 943 | 14 КБ |
+| WireGuard / AmneziaWG | `presets/wireguard/whitelist-allowedips.txt` | 928 | 14 КБ |
 | XKeen | `presets/xkeen/yandex-05_routing.json` | 6 | 1 КБ |
 | v2rayA | `presets/v2raya/yandex-direct.txt` | 845 | 19 КБ |
 | Happ / INCY | `presets/happ/yandex-direct.json` | 1 | 712 Б |
@@ -875,22 +970,22 @@ goInstaller на сервере примет не больше 16384 блоко�
 | mihomo | `presets/mihomo/block-vk-rules.yaml` | 2 | 602 Б |
 | sing-box | `presets/sing-box/block-vk-rules.json` | 2 | 891 Б |
 | Xray | `presets/xray/server-block-vk.json` | 2 | 355 Б |
-| v2rayA | `presets/v2raya/block-ru.txt` | 4665 | 99 КБ |
+| v2rayA | `presets/v2raya/block-ru.txt` | 4680 | 99 КБ |
 | Xray | `presets/xray/server-block-ru.json` | 2 | 599 Б |
 | XKeen | `presets/xkeen/geoblock-05_routing.json` | 7 | 1 КБ |
 | v2rayA | `presets/v2raya/geoblock-proxy.txt` | 2369 | 54 КБ |
-| Happ / INCY | `presets/happ/geoblock-proxy.json` | 1 | 738 Б |
-| Happ / INCY | `presets/happ/geoblock-proxy-gg.json` | 1 | 730 Б |
+| Happ / INCY | `presets/happ/geoblock-proxy.json` | 1 | 730 Б |
+| Happ / INCY | `presets/happ/geoblock-proxy-gg.json` | 1 | 722 Б |
 | mihomo | `presets/mihomo/geoblock-rules.yaml` | 2 | 665 Б |
 | sing-box | `presets/sing-box/geoblock-rules.json` | 2 | 978 Б |
 | Xray | `presets/xray/geoblock-routing.json` | 6 | 1 КБ |
 | WireGuard / AmneziaWG | `presets/wireguard/geoblock-proxy-ips.txt` | 927 | 16 КБ |
 | XKeen | `presets/xkeen/bypass-05_routing.json` | 7 | 1 КБ |
-| Happ / INCY | `presets/happ/bypass-proxy.json` | 2 | 792 Б |
+| Happ / INCY | `presets/happ/bypass-proxy.json` | 2 | 794 Б |
 | mihomo | `presets/mihomo/bypass-rules.yaml` | 2 | 647 Б |
 | sing-box | `presets/sing-box/bypass-rules.json` | 2 | 966 Б |
 | Xray | `presets/xray/bypass-routing.json` | 6 | 1 КБ |
-| WireGuard / AmneziaWG | `presets/wireguard/bypass-proxy-ips.txt` | 25278 | 450 КБ |
+| WireGuard / AmneziaWG | `presets/wireguard/bypass-proxy-ips.txt` | 25262 | 449 КБ |
 | Presets | `presets/index.json` | 8 | 7 КБ |
 
 </details>
@@ -917,11 +1012,11 @@ goInstaller на сервере примет не больше 16384 блоко�
 | AS200107 | KL-EXT Kaspersky Lab Switzerland GmbH | 11 | kaspersky.com, magnit.ru |
 | AS9002 | RETN-AS RETN Limited | 10 | yandex@cdn, yandex@media |
 
-…и ещё 195 AS.
+…и ещё 197 AS.
 
 ## Проверки
 
 - ✅ все проверки пройдены
-- RIPE: 646 запросов, из кеша 2089 блоков из 2689, без ответа 0
+- RIPE: 648 запросов, из кеша 2089 блоков из 2689, без ответа 0
 
 Источники: [russia.iplist.opencck.org](https://russia.iplist.opencck.org) (MIT, rekryt/iplist) · [roscomvpn-geosite](https://github.com/hydraponique/roscomvpn-geosite) (MIT, hydraponique/roscomvpn-geosite) · [Re-filter-lists](https://github.com/1andrevich/Re-filter-lists) · [RIPEstat](https://stat.ripe.net) · правила — `rules/asn-classes.tsv` · [генератор маршрутизации](https://aegis-routing.github.io/).
