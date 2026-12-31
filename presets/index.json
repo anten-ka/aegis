@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generated": 1798544083,
+  "generated": 1798696030,
   "base": "https://raw.githubusercontent.com/anten-ka/aegis/main/",
   "shared": {
     "xray_ip_dat": "xray/aegis-ip.dat",
@@ -13,15 +13,32 @@
     "xkeen_inbounds_redirect": "presets/xkeen/03_inbounds-redirect.json",
     "xkeen_dns_cf": "presets/xkeen/runet-02_dns-cf.json",
     "xkeen_dns_gg": "presets/xkeen/runet-02_dns-gg.json",
+    "xkeen_bypass_dns_cf": "presets/xkeen/bypass-02_dns-cf.json",
+    "xkeen_bypass_dns_gg": "presets/xkeen/bypass-02_dns-gg.json",
     "v2raya_runet_ext": "presets/v2raya/runet-ext-direct.txt",
+    "v2raya_geoblock_ext": "presets/v2raya/geoblock-ext-proxy.txt",
+    "v2raya_rkn_ext": "presets/v2raya/rkn-ext-proxy.txt",
+    "v2raya_bypass_ext": "presets/v2raya/bypass-ext-proxy.txt",
     "singbox_runet_geosite": "sing-box/geosite-aegis-runet.srs",
     "singbox_runet_geoip": "sing-box/geoip-aegis-runet.srs",
     "singbox_ru_core_geosite": "sing-box/geosite-aegis-ru-core.srs",
     "singbox_ru_core_geoip": "sing-box/geoip-aegis-ru-core.srs",
+    "singbox_geoblock_geosite": "sing-box/geosite-aegis-geoblock.srs",
+    "singbox_geoblock_geoip": "sing-box/geoip-aegis-geoblock.srs",
+    "singbox_rkn_geosite": "sing-box/geosite-aegis-rkn.srs",
+    "singbox_rkn_geoip": "sing-box/geoip-aegis-rkn.srs",
+    "singbox_bypass_geosite": "sing-box/geosite-aegis-bypass.srs",
+    "singbox_bypass_geoip": "sing-box/geoip-aegis-bypass.srs",
     "mihomo_runet_domain": "mihomo/runet-domain.txt",
     "mihomo_runet_ip": "mihomo/runet-ip.txt",
     "mihomo_ru_core_domain": "mihomo/ru-core-domain.txt",
     "mihomo_ru_core_ip": "mihomo/ru-core-ip.txt",
+    "mihomo_geoblock_domain": "mihomo/geoblock-domain.txt",
+    "mihomo_geoblock_ip": "mihomo/geoblock-ip.txt",
+    "mihomo_rkn_domain": "mihomo/rkn-domain.txt",
+    "mihomo_rkn_ip": "mihomo/rkn-ip.txt",
+    "mihomo_bypass_domain": "mihomo/bypass-domain.txt",
+    "mihomo_bypass_ip": "mihomo/bypass-ip.txt",
     "aegis_update_sh": "scripts/aegis-update.sh"
   },
   "presets": [
@@ -131,6 +148,45 @@
       "files": {
         "v2raya": "presets/v2raya/block-ru.txt",
         "xray": "presets/xray/server-block-ru.json"
+      }
+    },
+    {
+      "slug": "geoblock",
+      "title": "Популярные сервисы и ИИ (только обход в VPN)",
+      "title_en": "Popular blocked services & AI (bypass via VPN)",
+      "lists": [
+        "geoblock"
+      ],
+      "action": "proxy",
+      "files": {
+        "xkeen_routing": "presets/xkeen/geoblock-05_routing.json",
+        "v2raya": "presets/v2raya/geoblock-proxy.txt",
+        "v2raya_ext": "presets/v2raya/geoblock-ext-proxy.txt",
+        "happ": "presets/happ/geoblock-proxy.json",
+        "happ_gg": "presets/happ/geoblock-proxy-gg.json",
+        "mihomo": "presets/mihomo/geoblock-rules.yaml",
+        "sing_box": "presets/sing-box/geoblock-rules.json",
+        "xray": "presets/xray/geoblock-routing.json",
+        "wireguard": "presets/wireguard/geoblock-proxy-ips.txt"
+      }
+    },
+    {
+      "slug": "bypass",
+      "title": "Весь обход: популярные + РКН (только обход в VPN)",
+      "title_en": "Full bypass: popular + RKN (bypass via VPN)",
+      "lists": [
+        "geoblock",
+        "rkn"
+      ],
+      "action": "proxy",
+      "files": {
+        "xkeen_routing": "presets/xkeen/bypass-05_routing.json",
+        "v2raya_ext": "presets/v2raya/bypass-ext-proxy.txt",
+        "happ": "presets/happ/bypass-proxy.json",
+        "mihomo": "presets/mihomo/bypass-rules.yaml",
+        "sing_box": "presets/sing-box/bypass-rules.json",
+        "xray": "presets/xray/bypass-routing.json",
+        "wireguard": "presets/wireguard/bypass-proxy-ips.txt"
       }
     }
   ]

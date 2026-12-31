@@ -1,0 +1,21 @@
+# Aegis mihomo rules: geoblock (proxy) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-geoblock-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/geoblock-domain.txt
+    path: ./rule-set/aegis-geoblock-domain.txt
+    interval: 86400
+  aegis-geoblock-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/geoblock-ip.txt
+    path: ./rule-set/aegis-geoblock-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-geoblock-domain,PROXY
+  - RULE-SET,aegis-geoblock-ip,PROXY,no-resolve
+  - MATCH,DIRECT

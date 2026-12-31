@@ -21,6 +21,7 @@ set -euo pipefail
 
 repo="${1:?}"; new="${2:?}"
 lists=(yandex ru-services vk whitelist)
+bypass_lists=(geoblock rkn)
 # Каталоги файлов списков: их берут страница, профили и серверы. От них зависят
 # сообщение коммита и релиз.
 outdirs=(lists xray mihomo amnezia wireguard sing-box happ shadowrocket v2raya presets)
@@ -36,7 +37,15 @@ need=(xray/aegis-ip.dat xray/aegis-site.dat xray/aegis-ip.dat.sha256 xray/aegis-
       v2raya/yandex_ru-services_vk_whitelist-direct.txt
       sing-box/geosite-aegis-runet.srs sing-box/geoip-aegis-runet.srs
       sing-box/geosite-aegis-ru-core.srs sing-box/geoip-aegis-ru-core.srs
-      mihomo/runet-domain.txt mihomo/runet-ip.txt)
+      sing-box/geosite-aegis-bypass.srs sing-box/geoip-aegis-bypass.srs
+      mihomo/runet-domain.txt mihomo/runet-ip.txt
+      mihomo/bypass-domain.txt mihomo/bypass-ip.txt
+      v2raya/geoblock-proxy.txt presets/v2raya/geoblock-ext-proxy.txt
+      presets/v2raya/rkn-ext-proxy.txt presets/v2raya/bypass-ext-proxy.txt
+      presets/xkeen/geoblock-05_routing.json presets/xkeen/bypass-05_routing.json
+      presets/xkeen/bypass-02_dns-cf.json presets/xkeen/bypass-02_dns-gg.json
+      wireguard/geoblock_rkn-proxy-ips.txt happ/geoblock_rkn-proxy.json
+      happ/geoblock_rkn-proxy-gg.json happ/geoblock_rkn-proxy-nodns.json)
 all_combo=$(IFS=_; echo "${lists[*]}")
 for act in direct block; do
     for sfx in '' -gg -nodns; do
@@ -52,6 +61,15 @@ for l in "${lists[@]}"; do
         for sfx in '' -gg -nodns; do
             need+=("happ/$l-${act}${sfx}.json")
         done
+    done
+done
+for l in "${bypass_lists[@]}"; do
+    need+=("lists/$l-v4.txt" "mihomo/$l-ip.txt" "mihomo/$l-domain.txt" "amnezia/$l.json"
+           "wireguard/$l-proxy-ips.txt" "shadowrocket/$l.list"
+           "sing-box/geoip-aegis-$l.json" "sing-box/geosite-aegis-$l.json"
+           "sing-box/geoip-aegis-$l.srs" "sing-box/geosite-aegis-$l.srs")
+    for sfx in '' -gg -nodns; do
+        need+=("happ/$l-proxy${sfx}.json")
     done
 done
 for f in "${need[@]}"; do

@@ -1,0 +1,17 @@
+{
+  "dns": {
+    "queryStrategy": "UseIP",
+    "servers": [
+      {
+        "address": "1.1.1.1",
+        "domains": [
+          "ext:aegis-site.dat:geoblock",
+          "ext:aegis-site.dat:rkn"
+        ],
+        "skipFallback": true
+      },
+      "77.88.8.8",
+      "77.88.8.1"
+    ]
+  }
+}

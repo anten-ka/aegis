@@ -1,0 +1,43 @@
+{
+  "route": {
+    "rule_set": [
+      {
+        "tag": "aegis-geoblock-domain",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/sing-box/geosite-aegis-geoblock.srs",
+        "update_interval": "24h"
+      },
+      {
+        "tag": "aegis-geoblock-ip",
+        "type": "remote",
+        "format": "binary",
+        "url": "https://raw.githubusercontent.com/anten-ka/aegis/main/sing-box/geoip-aegis-geoblock.srs",
+        "update_interval": "24h"
+      }
+    ],
+    "rules": [
+      {
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "ip_is_private": true,
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "rule_set": [
+          "aegis-geoblock-domain",
+          "aegis-geoblock-ip"
+        ],
+        "action": "route",
+        "outbound": "proxy"
+      }
+    ],
+    "final": "direct"
+  }
+}

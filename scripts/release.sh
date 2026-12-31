@@ -105,7 +105,7 @@ import datetime, json, re, sys
 cur_path, prev_path, prevtag, changed, tag, base, sha, run, out_path = sys.argv[1:]
 KEY = re.compile(r'[a-z0-9-]{1,40}')
 # Название — из build.py, но в Markdown ничего лишнего: буквы, цифры, пробел и простая пунктуация.
-TITLE = re.compile(r'[0-9A-Za-zЀ-ӿ ,()«»—–-]{1,80}')
+TITLE = re.compile(r'[0-9A-Za-zЀ-ӿ ,()«»—–:-]{1,80}')
 FIELDS = (('whole', 'Свои сети целиком'), ('point', 'Адресов точечно'), ('v4', 'Строк IPv4'),
           ('v6', 'Строк IPv6'), ('domains', 'Доменов'))
 

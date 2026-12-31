@@ -8,8 +8,9 @@
 
 Что можно сделать:
 
-- **на клиенте** — пустить эти сервисы мимо VPN (`direct`): они работают так же, как без VPN;
-- **на сервере** — не пускать к ним клиентов VPN (`block`).
+- **рунет мимо VPN (на клиенте)** — весь мир через VPN, а выбранные сервисы рунета идут напрямую (`direct`);
+- **блокировать рунет (на сервере)** — не пускать к ним клиентов VPN (`block`);
+- **только обход в VPN (на клиенте/роутере)** — весь интернет идёт напрямую, а через VPN (`proxy`) пускаются только заблокированные сервисы и ИИ (`geoblock`, `rkn`).
 
 Удобнее первое; второе, на сервере, действует и для тех, кто на своём устройстве ничего не настроил.
 
@@ -36,6 +37,15 @@
 | ВК | `vk` | ВКонтакте, Почта Mail.ru, Одноклассники, Дзен, MAX, RuStore, Сферум и другие сервисы группы, а также сайты не VK (ниже) |
 | RoscomVPN (рунет и банки) | `whitelist` | госресурсы, банки РФ и популярные сайты рунета (на базе `hydraponique/roscomvpn-geosite`, MIT, без IP-чекеров и глобальных иностранных банков) |
 
+### Списки точечного обхода («Только обход в VPN»)
+
+| Список | Тег и имя файла | Что в нём |
+|---|---|---|
+| Популярные сервисы и ИИ | `geoblock` | YouTube, Discord, Telegram, ChatGPT/Claude/Gemini, GitHub, соцсети и сервисы с геоограничениями (`roscomvpn-geosite` + `Re-filter-lists` `community` + `discord_ips` + CIDR Telegram) |
+| Реестр РКН (Re:filter) | `rkn` | полная база заблокированных доменов и IP из `1andrevich/Re-filter-lists` (`domains_all.lst`, `ipsum.lst`) |
+
+Из обоих списков обхода (`geoblock`, `rkn`) на каждой сборке автоматически исключаются все домены и поддомены 4 списков рунета, `*.gov.ru`, банки РФ, Яндекс, ВК, маркетплейсы, общие зоны (`RU_ZONES`, `HOSTING`), IP-чекеры, частные сети (`LAN4`/`LAN6`) и собственные сети AS рунета. Для `geoblock` и `rkn` никогда не выпускаются серверные `-block`-файлы. Объединённый набор обоих списков — `bypass`.
+
 ВК: целиком в список попадают только собственные сети порталов VK. AS47764 — облако VK Cloud, где живут сайты чужих
 компаний, поэтому из неё берутся только адреса самих сервисов, а не вся сеть.
 
@@ -46,23 +56,23 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
 
 ## Что внутри
 
-`<список>` — `yandex`, `ru-services`, `vk` или `whitelist`; `<набор>` — несколько списков через `_` в этом порядке,
-например `yandex_vk` или `yandex_ru-services_vk_whitelist`.
+`<список>` — `yandex`, `ru-services`, `vk`, `whitelist` (рунет) или `geoblock`, `rkn` (точечный обход); `<набор>` — несколько списков через `_` в порядке группы (`yandex_vk`, `yandex_ru-services_vk_whitelist`, `geoblock_rkn`).
 
 | Файл | Для чего |
 |---|---|
-| `xray/aegis-ip.dat`, `xray/aegis-site.dat` | Xray, 3X-UI, Happ, INCY: сети и домены, теги `yandex`, `ru-services`, `vk`, `whitelist` |
+| `xray/aegis-ip.dat`, `xray/aegis-site.dat` | Xray, 3X-UI, Happ, INCY: сети и домены, теги `yandex`, `ru-services`, `vk`, `whitelist`, `geoblock`, `rkn` |
 | `xray/aegis-ip.dat.sha256`, `xray/aegis-site.dat.sha256` | SHA-256 файлов (64 знака): по нему INCY и скрипт обновления понимают, что файл сменился и скачался целиком |
-| `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` (плюс объединённые `runet-*` и `ru-core-*`) |
-| `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing, Podkop): домены (плюс объединённые `runet` и `ru-core`). `.srs` — двоичный, версия 2 |
-| `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 (плюс объединённые `runet` и `ru-core`) |
-| `v2raya/<набор>-direct.txt`, `v2raya/<набор>-block.txt` | v2rayA: самодостаточные правила RoutingA (все 15 наборов × 2 действия, < 512 КБ, автообновление по URL раз в 24 ч) |
-| `presets/` и `presets/index.json` | постоянные человекочитаемые пресеты для XKeen 2.3+, v2rayA, OpenWrt, sing-box 1.14, mihomo, Xray, Happ/INCY и WireGuard |
-| `happ/<набор>-direct.json`, `happ/<набор>-block.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY: напрямую или блокировать, 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
+| `mihomo/<список>-ip.txt`, `mihomo/<список>-domain.txt` | mihomo: rule-provider `ipcidr` (IPv4 и IPv6) и `domain` (плюс объединённые `runet-*`, `ru-core-*`, `bypass-*`) |
+| `sing-box/geosite-aegis-<список>.srs` и `.json` | sing-box (Hiddify, Karing, Podkop): домены (плюс объединённые `runet`, `ru-core`, `bypass`). `.srs` — двоичный, версия 2 |
+| `sing-box/geoip-aegis-<список>.srs` и `.json` | sing-box: сети IPv4 и IPv6 (плюс объединённые `runet`, `ru-core`, `bypass`) |
+| `v2raya/<набор>-direct.txt`, `v2raya/<набор>-block.txt`, `v2raya/geoblock-proxy.txt` | v2rayA: самодостаточные правила RoutingA (все 15 наборов рунета × 2 действия + `geoblock-proxy.txt`, < 512 КБ, автообновление по URL раз в 24 ч); для `rkn`/`bypass` — компактные `presets/v2raya/{geoblock,rkn,bypass}-ext-proxy.txt` (< 1 КБ, через `.dat`) |
+| `presets/` и `presets/index.json` | постоянные человекочитаемые пресеты для XKeen 2.3+, v2rayA, OpenWrt, sing-box 1.14, mihomo, Xray, Happ/INCY и WireGuard (рунет и точечный обход `geoblock`/`bypass`) |
+| `happ/<набор>-direct.json`, `happ/<набор>-block.json`, `happ/{geoblock,rkn,geoblock_rkn}-proxy.json` (+ `-gg.json`, `-nodns.json`) | профиль маршрутизации Happ и INCY: напрямую (`GlobalProxy: "true"`), блокировать или только обход в VPN (`GlobalProxy: "false"`, `ProxySites`/`ProxyIp`), 3 варианта DNS (Cloudflare DoH, Google DoH, без DNS) |
 | `shadowrocket/<список>.list` | Shadowrocket: `DOMAIN-SUFFIX` и `IP-CIDR …,no-resolve` для RULE-SET |
 | `amnezia/<список>.json` | приложение AmneziaVPN: раздельное туннелирование (только IPv4) |
-| `wireguard/<набор>-allowedips-compact.txt` | WireGuard, AmneziaWG: `AllowedIPs` без собственных сетей сервисов |
-| `wireguard/<набор>-allowedips-full.txt` | то же, без всех адресов из списка |
+| `wireguard/<набор>-allowedips-compact.txt` | WireGuard, AmneziaWG: `AllowedIPs` без собственных сетей сервисов рунета |
+| `wireguard/<набор>-allowedips-full.txt` | то же, без всех адресов из списка рунета |
+| `wireguard/{geoblock,rkn,geoblock_rkn}-proxy-ips.txt` | WireGuard, AmneziaWG: прямой список `AllowedIPs` (в туннель идут только заблокированные подсети) |
 | `lists/<список>-v4.txt`, `lists/<список>-v6.txt` | сети одной строкой на сеть — для своих скриптов, nftables, роутеров |
 | `lists/<список>_with_comments.txt` | то же с пояснением: сервис, владелец сети, правило |
 | `scripts/aegis-update.sh` | обновление `.dat` на сервере: с проверкой SHA-256 и без лишних перезапусков |
@@ -90,6 +100,15 @@ aliexpress.ru, cian.ru, gb.ru, skillbox.ru, skillfactory.ru, tetrika-school.ru �
   - маршрутизация Xray `presets/xray/{runet-routing,whitelist-routing,server-block-vk,server-block-ru}.json`;
   - профили `presets/happ/{runet-direct,runet-direct-gg,ru-core-direct,whitelist-direct,yandex-direct,block-vk}.json`;
   - строки `AllowedIPs` `presets/wireguard/{runet-allowedips,runet-allowedips-full,ru-core-allowedips,whitelist-allowedips}.txt`.
+
+- **Постоянные пресеты точечного обхода (`geoblock`, `bypass`, `action: proxy`):**
+  - `presets/xkeen/{geoblock,bypass}-05_routing.json` (финал `direct`, LAN + `77.88.8.8`/`77.88.8.1` → `direct`, удалённый DNS + теги обхода → `vless-reality`) и `presets/xkeen/bypass-02_dns-{cf,gg}.json` (инвертированный split-DNS: `1.1.1.1`/`8.8.8.8` для обхода, `77.88.8.8`/`77.88.8.1` по умолчанию);
+  - `presets/v2raya/geoblock-proxy.txt` (самодостаточный) и `presets/v2raya/{geoblock,rkn,bypass}-ext-proxy.txt` (компактные `< 1 КБ` через `.dat`);
+  - `presets/mihomo/{geoblock,bypass}-rules.yaml` (`RULE-SET,...,PROXY` + `MATCH,DIRECT`);
+  - `presets/sing-box/{geoblock,bypass}-rules.json` (`rule_set` → `proxy`, `final: "direct"`);
+  - `presets/xray/{geoblock,bypass}-routing.json` (финал `direct`);
+  - `presets/happ/{geoblock,bypass}-proxy.json` (+ `geoblock-proxy-gg.json`, `GlobalProxy: "false"`);
+  - `presets/wireguard/{geoblock,bypass}-proxy-ips.txt`.
 
 ## Подключения WireGuard и AmneziaWG: где действуют правила
 

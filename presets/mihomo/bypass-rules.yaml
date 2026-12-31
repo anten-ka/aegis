@@ -1,0 +1,21 @@
+# Aegis mihomo rules: bypass (proxy) — https://github.com/anten-ka/aegis
+rule-providers:
+  aegis-bypass-domain:
+    type: http
+    behavior: domain
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/bypass-domain.txt
+    path: ./rule-set/aegis-bypass-domain.txt
+    interval: 86400
+  aegis-bypass-ip:
+    type: http
+    behavior: ipcidr
+    format: text
+    url: https://raw.githubusercontent.com/anten-ka/aegis/main/mihomo/bypass-ip.txt
+    path: ./rule-set/aegis-bypass-ip.txt
+    interval: 86400
+
+rules:
+  - RULE-SET,aegis-bypass-domain,PROXY
+  - RULE-SET,aegis-bypass-ip,PROXY,no-resolve
+  - MATCH,DIRECT

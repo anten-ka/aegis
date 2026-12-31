@@ -1,5 +1,6 @@
 #!/bin/bash
-# Aegis: сборка списков «Яндекс», «Другие сервисы рунета», «ВК» и «RoscomVPN (рунет и банки)».
+# Aegis: сборка списков рунета («Яндекс», «Другие сервисы рунета», «ВК», «RoscomVPN (рунет и банки)»)
+# и списков точечного обхода («Популярные сервисы и ИИ», «Реестр РКН (Re:filter)»).
 #
 # Скачивание — curl со своим конфигом и повторами (4 попытки, паузы 2, 4, 8 с;
 # повторяем только сетевой сбой и 5xx/429/408 — как сетевой слой goInstaller).
@@ -310,7 +311,7 @@ else
 fi
 # Список сетей Telegram из России не открывается; на машинах GitHub он есть.
 # Не скачался — встроенный (сети Telegram меняются редко) и строка на панели.
-if [ -n "${SHIELD_NO_TG:-}" ] || ! fetch "Telegram" "https://core.telegram.org/resources/cidr.txt" "$work/tg.txt" "$cfg" warning; then
+if [ "${SHIELD_NO_TG:-0}" != "0" ] || ! fetch "Telegram" "https://core.telegram.org/resources/cidr.txt" "$work/tg.txt" "$cfg" warning; then
     printf '%s\n' 91.108.4.0/22 91.108.8.0/22 91.108.12.0/22 91.108.16.0/22 91.108.20.0/22 \
         91.108.56.0/22 91.105.192.0/23 149.154.160.0/20 185.76.151.0/24 95.161.64.0/20 \
         2001:b28:f23d::/48 2001:b28:f23f::/48 2001:67c:4e8::/48 2001:b28:f23c::/48 2a0a:f280::/32 > "$work/tg.txt"
@@ -326,6 +327,143 @@ ok = [ipaddress.ip_network(n, strict=False) for n in nets]
 for v in (4, 6):
     with open('%s/never%d.txt' % (d, v), 'w') as fh:
         fh.write(''.join('%s\n' % n for n in ipaddress.collapse_addresses(x for x in ok if x.version == v)))
+PY
+
+rf_base="${AEGIS_REFILTER_BASE:-https://raw.githubusercontent.com/1andrevich/Re-filter-lists/main}"
+echo "Точечный обход (geoblock): roscomvpn-geosite + Re-filter community + Telegram" >&2
+if fetch "roscomvpn category-geoblock-ru" "$wl_base/category-geoblock-ru" "$work/gb-category-geoblock-ru.txt" "$cfg" warning &&
+   fetch "roscomvpn youtube" "$wl_base/youtube" "$work/gb-youtube.txt" "$cfg" warning &&
+   fetch "roscomvpn telegram" "$wl_base/telegram" "$work/gb-telegram.txt" "$cfg" warning &&
+   fetch "roscomvpn google-deepmind" "$wl_base/google-deepmind" "$work/gb-google-deepmind.txt" "$cfg" warning &&
+   fetch "roscomvpn github" "$wl_base/github" "$work/gb-github.txt" "$cfg" warning &&
+   fetch "Re-filter community" "$rf_base/community.lst" "$work/gb-community.lst" "$cfg" warning; then
+    gb_dom_mode="live"
+elif [ -s "$prev/mihomo/geoblock-domain.txt" ]; then
+    gb_dom_mode="prev"
+    echo "::warning::geoblock домены не скачались — взяты из прошлой сборки" >&2
+    echo "Популярные сервисы и ИИ (домены): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+else
+    echo "::error::geoblock домены не скачались, и прошлого списка geoblock нет" >&2
+    exit 1
+fi
+if fetch "Re-filter community_ips" "$rf_base/community_ips.lst" "$work/gb-community_ips.lst" "$cfg" warning &&
+   fetch "Re-filter discord_ips" "$rf_base/discord_ips.lst" "$work/gb-discord_ips.lst" "$cfg" warning; then
+    gb_ip_mode="live"
+elif [ -s "$prev/mihomo/geoblock-ip.txt" ]; then
+    gb_ip_mode="prev"
+    echo "::warning::geoblock IP не скачались — взяты из прошлой сборки" >&2
+    echo "Популярные сервисы и ИИ (сети): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+else
+    echo "::error::geoblock IP не скачались, и прошлого списка geoblock нет" >&2
+    exit 1
+fi
+
+echo "Точечный обход (rkn): Re-filter domains_all + ipsum" >&2
+if fetch "Re-filter domains_all" "$rf_base/domains_all.lst" "$work/rkn-domains_all.lst" "$cfg" warning; then
+    rkn_dom_mode="live"
+elif [ -s "$prev/mihomo/rkn-domain.txt" ]; then
+    rkn_dom_mode="prev"
+    echo "::warning::rkn домены не скачались — взяты из прошлой сборки" >&2
+    echo "Реестр РКН (домены): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+else
+    echo "::error::rkn домены не скачались, и прошлого списка rkn нет" >&2
+    exit 1
+fi
+if fetch "Re-filter ipsum" "$rf_base/ipsum.lst" "$work/rkn-ipsum.lst" "$cfg" warning; then
+    rkn_ip_mode="live"
+elif [ -s "$prev/mihomo/rkn-ip.txt" ]; then
+    rkn_ip_mode="prev"
+    echo "::warning::rkn IP не скачались — взяты из прошлой сборки" >&2
+    echo "Реестр РКН (сети): не скачались — взяты из прошлой сборки" >> "$work/never-note"
+else
+    echo "::error::rkn IP не скачались, и прошлого списка rkn нет" >&2
+    exit 1
+fi
+
+python3 -I - "$work" "$prev" "$gb_dom_mode" "$gb_ip_mode" "$rkn_dom_mode" "$rkn_ip_mode" <<'PY'
+import os, sys
+
+work, prev, gb_dm, gb_im, rkn_dm, rkn_im = sys.argv[1:7]
+
+
+def read_geosite(path):
+    out = []
+    for raw in open(path, encoding='utf-8'):
+        s = raw.split('#', 1)[0].strip()
+        if not s:
+            continue
+        tok = s.split()[0].lower()
+        if tok.startswith(('regexp:', 'keyword:', 'include:')):
+            continue
+        if tok.startswith('domain:'):
+            d = tok[7:]
+        elif tok.startswith('full:'):
+            d = tok[5:]
+        elif ':' in tok:
+            continue
+        else:
+            d = tok
+        d = d.rstrip('.')
+        if d:
+            out.append(d)
+    return out
+
+
+def read_plain(path):
+    out = []
+    for raw in open(path, encoding='utf-8'):
+        s = raw.split('#', 1)[0].strip()
+        if s:
+            out.append(s)
+    return out
+
+
+def read_prev_doms(slug):
+    out = []
+    for raw in open(os.path.join(prev, 'mihomo', '%s-domain.txt' % slug), encoding='utf-8'):
+        s = raw.strip().lower()
+        if s.startswith('+.'):
+            s = s[2:]
+        s = s.rstrip('.')
+        if s:
+            out.append(s)
+    return out
+
+
+gb_doms = []
+if gb_dm == 'live':
+    for fn in ('gb-category-geoblock-ru.txt', 'gb-youtube.txt', 'gb-telegram.txt',
+               'gb-google-deepmind.txt', 'gb-github.txt'):
+        gb_doms.extend(read_geosite(os.path.join(work, fn)))
+    gb_doms.extend(d.lower().rstrip('.') for d in read_plain(os.path.join(work, 'gb-community.lst')))
+else:
+    gb_doms.extend(read_prev_doms('geoblock'))
+
+gb_ips = []
+if gb_im == 'live':
+    gb_ips.extend(read_plain(os.path.join(work, 'gb-community_ips.lst')))
+    gb_ips.extend(read_plain(os.path.join(work, 'gb-discord_ips.lst')))
+    gb_ips.extend(read_plain(os.path.join(work, 'tg.txt')))
+else:
+    gb_ips.extend(read_plain(os.path.join(prev, 'mihomo', 'geoblock-ip.txt')))
+    gb_ips.extend(read_plain(os.path.join(work, 'tg.txt')))
+
+rkn_doms = ([d.lower().rstrip('.') for d in read_plain(os.path.join(work, 'rkn-domains_all.lst'))]
+            if rkn_dm == 'live' else read_prev_doms('rkn'))
+rkn_ips = (read_plain(os.path.join(work, 'rkn-ipsum.lst'))
+           if rkn_im == 'live' else read_plain(os.path.join(prev, 'mihomo', 'rkn-ip.txt')))
+
+for fn, items in (
+    ('bypass-geoblock-domains.txt', gb_doms),
+    ('bypass-geoblock-ips.txt', gb_ips),
+    ('bypass-rkn-domains.txt', rkn_doms),
+    ('bypass-rkn-ips.txt', rkn_ips),
+):
+    with open(os.path.join(work, fn), 'w', encoding='utf-8') as fh:
+        fh.write(''.join('%s\n' % x for x in items))
+
+print('bypass raw: geoblock=%d dom / %d ip (%s/%s), rkn=%d dom / %d ip (%s/%s)' % (
+    len(gb_doms), len(gb_ips), gb_dm, gb_im, len(rkn_doms), len(rkn_ips), rkn_dm, rkn_im), file=sys.stderr)
 PY
 
 echo "Разбор: владельцы по RIPE, правила, проверки" >&2

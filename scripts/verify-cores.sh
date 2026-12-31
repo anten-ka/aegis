@@ -22,7 +22,7 @@ out="${1:?нужен каталог сборки}"
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-lists=(yandex ru-services vk whitelist)
+lists=(yandex ru-services vk whitelist geoblock rkn)
 
 get() {  # get <url> <файл> <sha256>
     curl -fsSL --retry 3 --retry-delay 5 -o "$2" "$1"
@@ -81,14 +81,28 @@ for mode in hybrid tproxy redirect; do
         || { echo "::error::Xray не принял presets/xkeen (mode=$mode)" >&2; exit 1; }
 done
 for rfile in "$out"/presets/xkeen/*-05_routing.json; do
-    cdir="$work/xkeen-r-$(basename "$rfile" .json)"
+    base=$(basename "$rfile" .json)
+    cdir="$work/xkeen-r-$base"
     mkdir -p "$cdir"
     cp "$out/presets/xkeen/03_inbounds-hybrid.json" "$cdir/03_inbounds.json"
     cp "$work/xkeen-outbounds.json" "$cdir/04_outbounds.json"
     cp "$rfile" "$cdir/05_routing.json"
-    cp "$out/presets/xkeen/runet-02_dns-gg.json" "$cdir/02_dns.json"
+    case "$base" in
+        geoblock-*|bypass-*) cp "$out/presets/xkeen/bypass-02_dns-cf.json" "$cdir/02_dns.json" ;;
+        *) cp "$out/presets/xkeen/runet-02_dns-gg.json" "$cdir/02_dns.json" ;;
+    esac
     XRAY_LOCATION_ASSET="$work/xray" "$work/xray/xray" run -test -confdir "$cdir" \
         || { echo "::error::Xray не принял $rfile" >&2; exit 1; }
+done
+for prov in cf gg; do
+    cdir="$work/xkeen-bypass-dns-$prov"
+    mkdir -p "$cdir"
+    cp "$out/presets/xkeen/03_inbounds-hybrid.json" "$cdir/03_inbounds.json"
+    cp "$work/xkeen-outbounds.json" "$cdir/04_outbounds.json"
+    cp "$out/presets/xkeen/bypass-05_routing.json" "$cdir/05_routing.json"
+    cp "$out/presets/xkeen/bypass-02_dns-$prov.json" "$cdir/02_dns.json"
+    XRAY_LOCATION_ASSET="$work/xray" "$work/xray/xray" run -test -confdir "$cdir" \
+        || { echo "::error::Xray не принял presets/xkeen/bypass-02_dns-$prov.json" >&2; exit 1; }
 done
 for xfile in "$out"/presets/xray/*.json; do
     cdir="$work/xray-p-$(basename "$xfile" .json)"
@@ -141,7 +155,7 @@ sb="$work/sb/sing-box"
 # Вывод — в переменную, а не в grep -q через канал: под pipefail ранний выход grep
 # роняет конвейер.
 sbmatch() { local r; r=$("$sb" rule-set match -f binary "$1" "$2" 2>&1) || return 1; [[ "$r" == *"match rules"* ]]; }
-for l in "${lists[@]}" runet ru-core; do
+for l in "${lists[@]}" runet ru-core bypass; do
     for kind in geosite geoip; do
         src="$out/sing-box/$kind-aegis-$l.json"
         srs="$out/sing-box/$kind-aegis-$l.srs"
