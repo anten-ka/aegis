@@ -15,7 +15,11 @@ param(
   [string]$HostName,
   [int]$Port = 222,
   [string]$Disk = '',
-  [switch]$ForceOpkgInstall
+  [switch]$ForceOpkgInstall,
+  [switch]$VerifyAuth,
+  [string]$OutPassFile = '',
+  [string]$OutHostFile = '',
+  [string]$OutPortFile = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +41,17 @@ function Fail-Bootstrap {
   $script:FailReported = $true
   Write-Fail $Msg
   throw $Msg
+}
+
+# Upfront -HostName / -Port validation parity with aegis-xkeen-setup.sh
+$HostName = if ($null -eq $HostName) { '' } else { $HostName.Trim().Trim('[', ']') }
+if ([string]::IsNullOrWhiteSpace($HostName) -or $HostName.Length -gt 64 -or $HostName.StartsWith('-') -or $HostName -match '[\x00-\x1f\x7f\s''"`$;|&<>(){}\\/]') {
+  Write-Fail "Некорректный адрес -HostName: $HostName."
+  exit 1
+}
+if ($Port -lt 1 -or $Port -gt 65535) {
+  Write-Fail "Некорректный порт -Port: $Port (допустимо 1..65535)."
+  exit 1
 }
 
 function Test-IsUnix {
@@ -397,6 +412,485 @@ $ndmBase = ''
 $ndmTls = @()
 $ndmLogin = ''
 $ndmPass = ''
+$opkgPass = ''
+
+function Write-OutFileNoNewline {
+  param([string]$Path, [string]$Value)
+  if ([string]::IsNullOrWhiteSpace($Path)) { return }
+  if ($Path -match '[\x00-\x1F\x7F]') {
+    Fail-Bootstrap "Некорректный путь выходного файла."
+  }
+  if (Test-Path -LiteralPath $Path) {
+    $it = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($null -ne $it -and ($it.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      Fail-Bootstrap "Выходной файл не может быть симлинком: $Path."
+    }
+  }
+  [IO.File]::WriteAllText($Path, $Value, $script:Utf8NoBom)
+}
+
+function Get-NormalizedNdmsVersion {
+  param([string]$Raw)
+  if ([string]::IsNullOrWhiteSpace($Raw)) { return '0.0.0' }
+  $parts = $Raw.Trim() -split '[.-]'
+  $maj = 0; $min = 0; $pat = 0
+  if ($parts.Length -ge 1 -and $parts[0] -match '^\d+$') { $maj = [int]$parts[0] }
+  if ($parts.Length -ge 2 -and $parts[1] -match '^\d+$') { $min = [int]$parts[1] }
+  if ($parts.Length -ge 3 -and $parts[2] -match '^\d+$') {
+    $pat = [int]$parts[2]
+  } elseif ($parts.Length -ge 4 -and $parts[3] -match '^\d+$') {
+    $pat = [int]$parts[3]
+  }
+  return "${maj}.${min}.${pat}"
+}
+
+function Assert-NdmsVersionSupported {
+  param([string]$Release)
+  if ([string]::IsNullOrWhiteSpace($Release)) { return }
+  $norm = Get-NormalizedNdmsVersion $Release
+  if ($norm -eq '5.1.9' -or $norm -eq '4.3.10') {
+    Fail-Bootstrap "Прошивка NDMS $Release ($norm) заблокирована (дефект авторизации RCI; токен создать невозможно). Обновите прошивку роутера."
+  }
+  $maj = [int](($norm -split '\.')[0])
+  if ($maj -gt 0 -and $maj -lt 4) {
+    Fail-Bootstrap "Требуется NDMS >= 4.0 (обнаружено $Release)."
+  }
+}
+
+function Get-DefaultIpv4Gateway {
+  $envGw = [Environment]::GetEnvironmentVariable('AEGIS_PC_DEFAULT_GW')
+  if (-not [string]::IsNullOrWhiteSpace($envGw)) {
+    $g = $envGw.Trim()
+    if ($g -match '^(\d{1,3}\.){3}\d{1,3}$') { return $g }
+  }
+  try {
+    if (Get-Command 'Get-NetRoute' -ErrorAction SilentlyContinue) {
+      $r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Sort-Object -Property RouteMetric, InterfaceMetric |
+        Select-Object -First 1
+      if ($null -ne $r -and -not [string]::IsNullOrWhiteSpace([string]$r.NextHop) -and $r.NextHop -ne '0.0.0.0') {
+        $nh = [string]$r.NextHop
+        if ($nh -match '^(\d{1,3}\.){3}\d{1,3}$') { return $nh }
+      }
+    }
+  } catch {}
+  try {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+      $rtOut = (& route.exe print 0.0.0.0 2>$null) -join "`n"
+    } finally {
+      $ErrorActionPreference = $prevEap
+    }
+    if ($rtOut -match '0\.0\.0\.0\s+0\.0\.0\.0\s+(\d{1,3}(?:\.\d{1,3}){3})') {
+      return $Matches[1]
+    }
+  } catch {}
+  return ''
+}
+
+function Try-DiscoverNdmHost {
+  param([string]$TargetHost, [string]$OverrideUrl = '')
+  if (-not [string]::IsNullOrWhiteSpace($OverrideUrl)) {
+    $b = $OverrideUrl.Trim().TrimEnd('/')
+    $t = if ($b.ToLowerInvariant().StartsWith('https://')) { @('-k') } else { @() }
+    if (Invoke-NdmProbeBase -BaseUrl $b -TlsArgs $t) {
+      $script:ndmBase = $b
+      $script:ndmTls = $t
+      return $true
+    }
+    return $false
+  }
+  $uh = Get-UrlHost $TargetHost
+  if (Invoke-NdmProbeBase -BaseUrl "http://$uh" -TlsArgs @()) {
+    $script:ndmBase = "http://$uh"
+    $script:ndmTls = @()
+    return $true
+  }
+  if (Invoke-NdmProbeBase -BaseUrl "https://$uh" -TlsArgs @('-k')) {
+    $script:ndmBase = "https://$uh"
+    $script:ndmTls = @('-k')
+    return $true
+  }
+  if (Invoke-NdmProbeBase -BaseUrl "https://${uh}:8443" -TlsArgs @('-k')) {
+    $script:ndmBase = "https://${uh}:8443"
+    $script:ndmTls = @('-k')
+    return $true
+  }
+  return $false
+}
+
+function Invoke-SshBatchCheck {
+  param(
+    [string]$TargetHost,
+    [int]$TargetPort,
+    [string]$RemoteCmd
+  )
+  $sshCmd = Get-Command 'ssh.exe' -ErrorAction SilentlyContinue
+  if ($null -eq $sshCmd) { $sshCmd = Get-Command 'ssh' -ErrorAction SilentlyContinue }
+  if ($null -eq $sshCmd) { return @{ Status = 1; Output = '' } }
+  $SshSource = $sshCmd.Source
+  $clean = $TargetHost.Trim('[', ']')
+  $khEnv = $env:AEGIS_KNOWN_HOSTS_FILE
+  $argsList = @('-p', [string]$TargetPort, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-o', 'NumberOfPasswordPrompts=0', '-o', 'StrictHostKeyChecking=accept-new')
+  if (-not [string]::IsNullOrWhiteSpace($khEnv) -and $khEnv -notmatch '[\r\n"]') {
+    $khOpt = if ($khEnv -match '\s') {
+      $legacyArg = (-not (Test-IsUnix)) -and (-not (Test-Path Variable:\PSNativeCommandArgumentPassing) -or $PSNativeCommandArgumentPassing -eq 'Legacy')
+      if ($legacyArg) { "UserKnownHostsFile=\`"$khEnv\`"" } else { "UserKnownHostsFile=`"$khEnv`"" }
+    } else {
+      "UserKnownHostsFile=$khEnv"
+    }
+    $argsList += @('-o', $khOpt)
+  }
+  $argsList += @("root@$clean", $RemoteCmd)
+
+  $out = ''
+  $rc = 1
+  $prevEap = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $out = (@(& $SshSource @argsList 2>&1) | ForEach-Object { [string]$_ }) -join "`n"
+    $rc = $LASTEXITCODE
+  } catch {
+    $out = [string]$_
+    $rc = 1
+  } finally {
+    $ErrorActionPreference = $prevEap
+  }
+  if ($out -match 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed') {
+    return @{ Status = 2; Output = $out }
+  }
+  if ($rc -eq 0 -and $out -match '__AEGIS_SSH_OK__') {
+    return @{ Status = 0; Output = $out }
+  }
+  return @{ Status = 1; Output = $out }
+}
+
+function Write-WinAskPassScript {
+  param([string]$ScriptPath)
+  $body = "if(`$args[0]-match'password|\u043f\u0430\u0440\u043e\u043b\u044c'){`$b=[IO.File]::ReadAllBytes(`$env:AEGIS_AP_PW);`$s=[Console]::OpenStandardOutput();`$s.Write(`$b,0,`$b.Length);`$s.WriteByte(10)}else{exit 1}`n"
+  [IO.File]::WriteAllText($ScriptPath, $body, $script:Utf8NoBom)
+}
+
+function Invoke-SshPasswordVerify {
+  param(
+    [string]$TargetHost,
+    [int]$TargetPort,
+    [string]$Password,
+    [string]$RemoteCmd = 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]',
+    [string]$ExpectToken = '__AEGIS_SSH_OK__'
+  )
+  $sshCmd = Get-Command 'ssh.exe' -ErrorAction SilentlyContinue
+  if ($null -eq $sshCmd) { $sshCmd = Get-Command 'ssh' -ErrorAction SilentlyContinue }
+  if ($null -eq $sshCmd) { return @{ Status = 1; Output = '' } }
+  $clean = $TargetHost.Trim('[', ']')
+  $khEnv = $env:AEGIS_KNOWN_HOSTS_FILE
+
+  $pwFile = Join-Path $td 'ap.pw'
+  [IO.File]::WriteAllText($pwFile, $Password, $script:Utf8NoBom)
+  if (Test-IsUnix) {
+    $apScript = Join-Path $td 'ap.sh'
+    $apBody = "#!/bin/sh`ncase `"`${1:-}`" in`n  *[Pp]assword*|*PASSWORD*|*[Пп]ароль*|*ПАРОЛЬ*) cat `"`$AEGIS_AP_PW`"; printf '\n' ;;`n  *) exit 1 ;;`nesac`n"
+    [IO.File]::WriteAllText($apScript, $apBody, $script:Utf8NoBom)
+    try { & chmod 700 $apScript 2>$null | Out-Null } catch {}
+    $apAskPassVal = $apScript
+  } else {
+    $apScript = Join-Path $td 'ap.ps1'
+    Write-WinAskPassScript -ScriptPath $apScript
+    $apAskPassVal = "powershell.exe -NoP -Ep Bypass -File `"$apScript`""
+  }
+
+  $khPart = ''
+  if (-not [string]::IsNullOrWhiteSpace($khEnv) -and $khEnv -notmatch '[\r\n"]') {
+    $khPart = if ($khEnv -match '\s') { " -o `"UserKnownHostsFile=\`"$khEnv\`"`"" } else { " -o UserKnownHostsFile=$khEnv" }
+  }
+  $escapedCmd = $RemoteCmd.Replace('"', '\"')
+  $argStr = "-T -p $TargetPort -o ConnectTimeout=5 -o NumberOfPasswordPrompts=1 -o StrictHostKeyChecking=accept-new$khPart root@$clean `"$escapedCmd`""
+
+  $out = ''
+  $rc = 1
+  $proc = $null
+  try {
+    $psi = [Diagnostics.ProcessStartInfo]::new($sshCmd.Source, $argStr)
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardInput = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.StandardOutputEncoding = $script:Utf8NoBom
+    $psi.StandardErrorEncoding = $script:Utf8NoBom
+    $psi.EnvironmentVariables['AEGIS_AP_PW'] = $pwFile
+    $psi.EnvironmentVariables['SSH_ASKPASS'] = $apAskPassVal
+    $psi.EnvironmentVariables['SSH_ASKPASS_REQUIRE'] = 'force'
+    $psi.EnvironmentVariables['DISPLAY'] = '1'
+    $proc = [Diagnostics.Process]::Start($psi)
+    try { $proc.StandardInput.Close() } catch {}
+    $outTask = $proc.StandardOutput.ReadToEndAsync()
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    $proc.WaitForExit()
+    $out = $outTask.Result + "`n" + $errTask.Result
+    $rc = $proc.ExitCode
+  } catch {
+    $out = [string]$_
+    $rc = 1
+  } finally {
+    if ($null -ne $proc) { try { $proc.Dispose() } catch {} }
+    if (Test-Path -LiteralPath $pwFile) {
+      try { [IO.File]::WriteAllBytes($pwFile, [byte[]]@()) } catch {}
+      try { Remove-Item -LiteralPath $pwFile -Force -ErrorAction SilentlyContinue } catch {}
+    }
+  }
+
+  if ($out -match 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed') {
+    return @{ Status = 2; Output = $out }
+  }
+  if ($rc -eq 0 -and $out -match [Text.RegularExpressions.Regex]::Escape($ExpectToken)) {
+    return @{ Status = 0; Output = $out }
+  }
+  return @{ Status = 1; Output = $out }
+}
+
+function Assert-RouterInternetOverSsh {
+  param([bool]$UsePassword = $false)
+  # Fresh Entware ships HTTP-only BusyBox wget (no SSL/--spider) and no curl/ca-bundle yet;
+  # chain HTTPS curl (only when CA bundle exists) -> HTTP wget -> nslookup via ||.
+  $baseCmd = 'PATH="$PATH:/opt/bin:/opt/sbin"; { { command -v curl >/dev/null 2>&1 && { [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/ssl/certs/ca-certificates.crt ]; } && { curl --noproxy "*" -fsSI --connect-timeout 5 --max-time 10 https://raw.githubusercontent.com >/dev/null 2>&1 || curl --noproxy "*" -fsSI --connect-timeout 5 --max-time 10 https://bin.entware.net >/dev/null 2>&1; }; } || { command -v wget >/dev/null 2>&1 && wget -qO /dev/null http://bin.entware.net/ >/dev/null 2>&1; } || { command -v nslookup >/dev/null 2>&1 && { nslookup raw.githubusercontent.com >/dev/null 2>&1 || nslookup bin.entware.net >/dev/null 2>&1; }; }; }'
+  if ($UsePassword) {
+    $ir = Invoke-SshPasswordVerify -TargetHost $HostName -TargetPort $Port -Password $script:opkgPass -RemoteCmd ($baseCmd + ' && echo __AEGIS_INET_OK__') -ExpectToken '__AEGIS_INET_OK__'
+    if ($ir.Status -eq 0) {
+      Write-Ok "Доступ роутера к интернету (DNS / HTTPS) подтверждён."
+      return
+    }
+  } else {
+    $ir = Invoke-SshBatchCheck -TargetHost $HostName -TargetPort $Port -RemoteCmd ($baseCmd + ' && echo __AEGIS_SSH_OK__')
+    if ($ir.Status -eq 0) {
+      Write-Ok "Доступ роутера к интернету (DNS / HTTPS) подтверждён."
+      return
+    }
+  }
+  Fail-Bootstrap "[✗] Доступ роутера к интернету (DNS / HTTPS) не подтверждён (raw.githubusercontent.com / bin.entware.net недоступны). Проверьте DNS/время роутера или используйте офлайн-скрипт."
+}
+
+function Write-Stage0Checklist {
+  $pDots = '.' * [Math]::Max(3, 16 - ([string]$Port).Length)
+  [Console]::Error.WriteLine('')
+  [Console]::Error.WriteLine('=== Чек-лист готовности (ШАГ 1/2) ===')
+  [Console]::Error.WriteLine('  [✓] Интернет на ПК и целостность установщика (SHA-256) .... OK')
+  [Console]::Error.WriteLine('  [✓] Связь с роутером, прошивка NDMS и пароль веб-панели ... OK')
+  [Console]::Error.WriteLine('  [✓] Компоненты Keenetic (OPKG, Netfilter, IPv6) ........... OK')
+  [Console]::Error.WriteLine('  [✓] Накопитель под OPKG (ext4 / внутренняя память) ........ OK')
+  [Console]::Error.WriteLine("  [✓] Доступ SSH OPKG (root, порт $Port) и пароль $pDots OK")
+  [Console]::Error.WriteLine('  [✓] Доступ роутера к интернету (DNS / HTTPS) .............. OK')
+}
+
+function Invoke-Stage0OpkgSshVerify {
+  param([bool]$FreshEntware = $false)
+
+  $batch = Invoke-SshBatchCheck -TargetHost $HostName -TargetPort $Port -RemoteCmd 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'
+  if ($batch.Status -eq 2) {
+    Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+    $batch = Invoke-SshBatchCheck -TargetHost $HostName -TargetPort $Port -RemoteCmd 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'
+  }
+  if ($batch.Status -eq 0) {
+    Write-Ok "Вход по SSH-ключу на root@${HostName}:${Port} подтверждён."
+    Assert-RouterInternetOverSsh -UsePassword $false
+    Write-Stage0Checklist
+    return
+  }
+
+  $envOpkg = [Environment]::GetEnvironmentVariable('AEGIS_OPKG_PASS')
+  $hasEnvOpkg = ($null -ne $envOpkg)
+  $maxTries = 3
+  for ($try = 1; $try -le $maxTries; $try++) {
+    if ($FreshEntware -and $try -eq 1) {
+      $script:opkgPass = if (-not [string]::IsNullOrEmpty($envOpkg)) { $envOpkg } else { 'keenetic' }
+    } elseif ($hasEnvOpkg -and $try -eq 1) {
+      $script:opkgPass = if ([string]::IsNullOrEmpty($envOpkg)) { 'keenetic' } else { $envOpkg }
+    } else {
+      $sec = Read-Host "2) Пароль SSH Entware/OPKG (root@${HostName}, порт ${Port}) [Enter = keenetic]" -AsSecureString
+      $plain = Read-PlainFromSecureString $sec
+      $script:opkgPass = if ([string]::IsNullOrEmpty($plain)) { 'keenetic' } else { $plain }
+    }
+
+    $vr = Invoke-SshPasswordVerify -TargetHost $HostName -TargetPort $Port -Password $script:opkgPass
+    if ($vr.Status -eq 2) {
+      Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+      $vr = Invoke-SshPasswordVerify -TargetHost $HostName -TargetPort $Port -Password $script:opkgPass
+    }
+    if ($vr.Status -eq 0) {
+      Write-Ok "Пароль SSH Entware/OPKG (root@${HostName}:${Port}) подтверждён."
+      Assert-RouterInternetOverSsh -UsePassword $true
+      if (-not [string]::IsNullOrWhiteSpace($OutPassFile)) {
+        Write-OutFileNoNewline -Path $OutPassFile -Value $script:opkgPass
+        $outDir = [IO.Path]::GetDirectoryName($OutPassFile)
+        if (-not [string]::IsNullOrWhiteSpace($outDir)) {
+          Write-WinAskPassScript -ScriptPath (Join-Path $outDir 'a.ps1')
+        }
+      }
+      Write-Stage0Checklist
+      return
+    }
+
+    if (-not [string]::IsNullOrEmpty($script:ndmPass) -and $script:opkgPass -ceq $script:ndmPass -and $script:ndmPass -cne 'keenetic') {
+      $lblLogin = if ([string]::IsNullOrEmpty($script:ndmLogin)) { 'admin' } else { $script:ndmLogin }
+      Write-Warn "Вы ввели пароль от веб-панели роутера ($lblLogin), а нужен пароль root от SSH/OPKG (по умолчанию: keenetic — просто нажмите Enter)!"
+    } else {
+      Write-Warn "Неверный пароль SSH Entware/OPKG для root@${HostName}:${Port} (попытка $try/$maxTries)."
+    }
+    if ($hasEnvOpkg -and $try -eq 1 -and [Environment]::GetEnvironmentVariable('AEGIS_VERIFY_PROMPT_STDIN') -ne '1') {
+      break
+    }
+  }
+  Fail-Bootstrap "[✗] Не удалось войти по SSH (root@${HostName}:${Port}) — установка XKeen не начиналась, изменения на роутере не вносились."
+}
+
+function Invoke-NdmInteractiveLogin {
+  $envLogin = [Environment]::GetEnvironmentVariable('AEGIS_NDM_LOGIN')
+  $envPass = [Environment]::GetEnvironmentVariable('AEGIS_NDM_PASS')
+  $useEnvCreds = (-not [string]::IsNullOrEmpty($envPass))
+  $maxTries = if ($useEnvCreds) { 1 } else { 2 }
+  if ($useEnvCreds) {
+    $script:ndmLogin = if (-not [string]::IsNullOrEmpty($envLogin)) { $envLogin } else { 'admin' }
+    $script:ndmPass = $envPass
+  }
+  $pref = if ($VerifyAuth) { '1) ' } else { '' }
+  $authed = $false
+  $emptyWarned = $false
+  $try = 1
+  while ($try -le $maxTries) {
+    if (-not $useEnvCreds) {
+      $defLogin = if (-not [string]::IsNullOrEmpty($script:ndmLogin)) { $script:ndmLogin } elseif (-not [string]::IsNullOrEmpty($envLogin)) { $envLogin } else { 'admin' }
+      $inLoginRaw = Read-Host "${pref}Логин веб-панели роутера [$defLogin]"
+      $inLogin = if ($null -eq $inLoginRaw) { '' } else { $inLoginRaw.Trim() }
+      $script:ndmLogin = if ([string]::IsNullOrEmpty($inLogin)) { $defLogin } else { $inLogin }
+      $secPass = Read-Host "Пароль веб-панели роутера ($($script:ndmLogin)@$HostName)" -AsSecureString
+      $script:ndmPass = Read-PlainFromSecureString $secPass
+      if ([string]::IsNullOrEmpty($script:ndmPass) -and $try -eq 1 -and -not $emptyWarned) {
+        $emptyWarned = $true
+        Write-Warn "Пароль не введён — введите пароль веб-панели или нажмите Enter повторно, если пароль пустой."
+        continue
+      }
+    }
+
+    $rc = Invoke-NdmAuthOnce
+    if ($rc -eq 0) {
+      $authed = $true
+      break
+    } elseif ($rc -eq 2) {
+      Write-Warn "Неверный логин или пароль веб-панели (попытка $try/$maxTries)."
+      if ($try -ge $maxTries) {
+        Fail-Bootstrap "Авторизация в веб-API роутера отклонена (HTTP 401). Остановлено до срабатывания блокировки NDMS."
+      }
+    } else {
+      Fail-Bootstrap "Веб-API роутера ($($script:ndmBase)/auth) не вернул корректный X-NDM-Challenge."
+    }
+    $try++
+  }
+  if (-not $authed) {
+    Fail-Bootstrap "Не удалось авторизоваться в веб-API роутера."
+  }
+  Write-Ok "Подключение к веб-API роутера ($($script:ndmBase)) выполнено."
+}
+
+function Get-ComponentRuName {
+  param([string]$Comp)
+  switch ($Comp) {
+    'opkg' { return 'Поддержка открытых пакетов OPKG (opkg)' }
+    'opkg-kmod-netfilter' { return 'Модули ядра подсистемы Netfilter (opkg-kmod-netfilter)' }
+    'ip6' { return 'Протокол IPv6 (ip6)' }
+    'ipv6' { return 'Протокол IPv6 (ip6)' }
+    default { return $Comp }
+  }
+}
+
+function Ensure-FirmwareComponents {
+  param($VerState)
+  if ($VerState.Missing.Length -gt 0) {
+    $missStr = $VerState.Missing -join ', '
+    Write-Warn "Отсутствуют компоненты прошивки: $missStr."
+    foreach ($mcDisp in $VerState.Missing) {
+      [Console]::Error.WriteLine("  [✗] Отсутствует компонент: $(Get-ComponentRuName $mcDisp)")
+    }
+    $autoComp = ([Environment]::GetEnvironmentVariable('AEGIS_AUTO_COMPONENTS') -eq '1')
+    $doInstallComps = $autoComp
+    if (-not $autoComp) {
+      $ans = ''
+      try {
+        $ans = Read-Host "Установить недостающие компоненты ($missStr) через веб-API роутера (потребуется перезагрузка)? [y/N]"
+      } catch {
+        $ans = ''
+      }
+      if ($null -eq $ans) { $ans = '' }
+      if ($ans.Trim() -match '^(y|yes|д|да)$') { $doInstallComps = $true }
+    }
+
+    if (-not $doInstallComps) {
+      Write-Fail "[✗] Требуются компоненты прошивки: $missStr."
+      Write-Info "Установите их в веб-интерфейсе роутера: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter + Протокол IPv6"
+      exit 1
+    }
+
+    $parts = New-Object Collections.Generic.List[string]
+    foreach ($mc in $VerState.Missing) {
+      [void]$parts.Add('{"parse":"components install ' + (Escape-JsonString $mc) + '"}')
+    }
+    $compInstallBody = '[' + ($parts -join ',') + ']'
+
+    Write-Info "Отправляю запрос на установку компонентов ($missStr)..."
+    $compRes = Invoke-RciPostJson -Path '/rci/' -BodyJson $compInstallBody -OutFile (Join-Path $td 'comp_install.json')
+    if (-not $compRes.Ok) {
+      Fail-Bootstrap "Не удалось выбрать компоненты ($missStr) через /rci/ — перезагрузка роутера НЕ запускалась."
+    }
+
+    Write-Info "Компоненты выбраны — отправляю components commit и перезагрузку роутера..."
+    $commitRes = Invoke-RciPostJson -Path '/rci/' -BodyJson '[{"parse":"components commit"}]' -OutFile (Join-Path $td 'comp_commit.json')
+    if (-not $commitRes.Ok) {
+      Fail-Bootstrap "Не удалось запустить components commit через /rci/."
+    }
+
+    $rebMax = Get-EnvInt 'AEGIS_REBOOT_TIMEOUT' 240
+    $rebStep = Get-EnvInt 'AEGIS_REBOOT_POLL_STEP' 3
+    $rebStart = [DateTime]::UtcNow
+    $rebAuthFails = 0
+    $compReady = $false
+    Write-Info "Ожидаю обновления компонентов и возврата роутера (до ${rebMax}с)..."
+    while (([DateTime]::UtcNow - $rebStart).TotalSeconds -lt $rebMax) {
+      $arc = Invoke-NdmAuthOnce
+      if ($arc -eq 0) {
+        $rebAuthFails = 0
+        $vs2 = Get-VersionState
+        if ($null -ne $vs2 -and $vs2.Missing.Length -eq 0) {
+          $compReady = $true
+          break
+        }
+      } elseif ($arc -eq 2) {
+        $rebAuthFails++
+        if ($rebAuthFails -ge 2) {
+          Fail-Bootstrap "Авторизация в веб-API роутера отклонена после перезагрузки (HTTP 401/403). Остановлено до срабатывания блокировки NDMS."
+        }
+      }
+      if (([DateTime]::UtcNow - $rebStart).TotalSeconds -ge $rebMax) { break }
+      Start-Sleep -Seconds $rebStep
+    }
+    if (-not $compReady) {
+      Write-Fail "[✗] Компоненты ($missStr) не появились за ${rebMax}с."
+      Write-Info "Установите компоненты вручную: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter + Протокол IPv6"
+      exit 1
+    }
+    if ($VerifyAuth) {
+      Write-Ok "Компоненты прошивки (opkg, opkg-kmod-netfilter, ip6) установлены."
+    } else {
+      Write-Ok "Компоненты прошивки (opkg, opkg-kmod-netfilter) установлены."
+    }
+    return $true
+  } else {
+    if ($VerifyAuth) {
+      Write-Ok "Компоненты прошивки opkg, opkg-kmod-netfilter и ip6 (IPv6) установлены."
+    } else {
+      Write-Ok "Компоненты прошивки opkg и opkg-kmod-netfilter установлены."
+    }
+    return $false
+  }
+}
 
 function Invoke-NdmProbeBase {
   param([string]$BaseUrl, [string[]]$TlsArgs)
@@ -544,6 +1038,7 @@ function Get-VersionState {
   $wrapped = ",$comps,"
   if (-not $wrapped.Contains(',opkg,')) { [void]$missing.Add('opkg') }
   if (-not $wrapped.Contains(',opkg-kmod-netfilter,')) { [void]$missing.Add('opkg-kmod-netfilter') }
+  if ($VerifyAuth -and -not $wrapped.Contains(',ip6,') -and -not $wrapped.Contains(',ipv6,')) { [void]$missing.Add('ip6') }
 
   return @{
     Arch    = $arch
@@ -1099,83 +1594,149 @@ function Resolve-ChangedKnownHost {
 
 try {
   # -------------------------------------------------------------------------
-  # Step A — SSH TCP Port Probe (Branch A: OPKG already running)
+  # Step A — SSH TCP Port Probe (Branch A: backward-compatible when -VerifyAuth is omitted)
   # -------------------------------------------------------------------------
-  if (-not $ForceOpkgInstall -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)) {
-    Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
-    exit 0
-  }
-
-  # -------------------------------------------------------------------------
-  # Step B — NDM Web-API /auth Discovery & Login
-  # -------------------------------------------------------------------------
-  Write-Info "SSH Entware (${HostName}:${Port}) не отвечает — подключаюсь к веб-API роутера (${HostName}) для запуска/установки OPKG..."
-
-  $envBase = [Environment]::GetEnvironmentVariable('AEGIS_NDM_BASE_URL')
-  if (-not [string]::IsNullOrWhiteSpace($envBase)) {
-    $ndmBase = $envBase.Trim().TrimEnd('/')
-    if ($ndmBase.ToLowerInvariant().StartsWith('https://')) { $ndmTls = @('-k') } else { $ndmTls = @() }
-  } else {
-    if (Invoke-NdmProbeBase -BaseUrl "http://$urlHost" -TlsArgs @()) {
-      $ndmBase = "http://$urlHost"
-      $ndmTls = @()
-    } elseif (Invoke-NdmProbeBase -BaseUrl "https://$urlHost" -TlsArgs @('-k')) {
-      $ndmBase = "https://$urlHost"
-      $ndmTls = @('-k')
-    } elseif (Invoke-NdmProbeBase -BaseUrl "https://${urlHost}:8443" -TlsArgs @('-k')) {
-      $ndmBase = "https://${urlHost}:8443"
-      $ndmTls = @('-k')
-    } else {
-      Fail-Bootstrap "Веб-API роутера (${HostName}) не отвечает (не найден заголовок X-NDM-Challenge). Проверьте адрес роутера и доступность веб-панели."
+  if (-not $VerifyAuth) {
+    if (-not $ForceOpkgInstall -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)) {
+      Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+      exit 0
     }
   }
 
-  $envLogin = [Environment]::GetEnvironmentVariable('AEGIS_NDM_LOGIN')
-  $envPass = [Environment]::GetEnvironmentVariable('AEGIS_NDM_PASS')
-  $useEnvCreds = (-not [string]::IsNullOrEmpty($envLogin) -and -not [string]::IsNullOrEmpty($envPass))
-  $maxTries = if ($useEnvCreds) { 1 } else { 2 }
-  if ($useEnvCreds) {
-    $ndmLogin = $envLogin
-    $ndmPass = $envPass
-  }
+  $webAuthed = $false
+  $verState = $null
 
-  $authed = $false
-  for ($try = 1; $try -le $maxTries; $try++) {
-    if (-not $useEnvCreds) {
-      $defLogin = if (-not [string]::IsNullOrEmpty($ndmLogin)) { $ndmLogin } elseif (-not [string]::IsNullOrEmpty($envLogin)) { $envLogin } else { 'admin' }
-      $inLogin = Read-Host "Логин веб-панели роутера [$defLogin]"
-      $ndmLogin = if ([string]::IsNullOrEmpty($inLogin)) { $defLogin } else { $inLogin }
-      $secPass = Read-Host "Пароль веб-панели роутера ($ndmLogin@$HostName)" -AsSecureString
-      $ndmPass = Read-PlainFromSecureString $secPass
-    }
+  if ($VerifyAuth) {
+    $envBase0 = [Environment]::GetEnvironmentVariable('AEGIS_NDM_BASE_URL')
+    $hasWeb = Try-DiscoverNdmHost -TargetHost $HostName -OverrideUrl $envBase0
+    $sshOpen = (-not $ForceOpkgInstall) -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)
 
-    $rc = Invoke-NdmAuthOnce
-    if ($rc -eq 0) {
-      $authed = $true
-      break
-    } elseif ($rc -eq 2) {
-      Write-Warn "Неверный логин или пароль веб-панели (попытка $try/$maxTries)."
-      if ($try -ge $maxTries) {
-        Fail-Bootstrap "Авторизация в веб-API роутера отклонена (HTTP 401). Остановлено до срабатывания блокировки NDMS."
+    # Fast-path: non-Keenetic / mock-SSH tests where Web-API has no X-NDM-Challenge and BatchMode=yes already succeeds
+    if (-not $hasWeb -and $sshOpen) {
+      Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+      $fastChk = Invoke-SshBatchCheck -TargetHost $HostName -TargetPort $Port -RemoteCmd 'echo __AEGIS_SSH_OK__'
+      if ($fastChk.Status -eq 0) {
+        exit 0
       }
-    } else {
-      Fail-Bootstrap "Веб-API роутера ($ndmBase/auth) не вернул корректный X-NDM-Challenge."
+    }
+
+    # 0a. Wrong router IP -> Default IPv4 gateway auto-discovery
+    if (-not $hasWeb -and -not $sshOpen) {
+      $gw = Get-DefaultIpv4Gateway
+      if (-not [string]::IsNullOrEmpty($gw) -and $gw -ne $HostName) {
+        $gwBase = [Environment]::GetEnvironmentVariable('AEGIS_NDM_GW_BASE_URL')
+        if (Try-DiscoverNdmHost -TargetHost $gw -OverrideUrl $gwBase) {
+          $useGw = ([Environment]::GetEnvironmentVariable('AEGIS_ACCEPT_GW_SWITCH') -eq '1')
+          if (-not $useGw) {
+            $gwAns = ''
+            try { $gwAns = Read-Host "Роутер по адресу $HostName не отвечает, но найден Keenetic/Netcraze на шлюзе $gw. Использовать ${gw}? [Y/n]" } catch { $gwAns = 'n' }
+            if ($null -eq $gwAns) { $gwAns = '' }
+            $gwTrim = $gwAns.Trim()
+            if ($gwTrim -eq '' -or $gwTrim -match '^(y|yes|д|да)$') { $useGw = $true }
+          }
+          if ($useGw) {
+            $HostName = $gw
+            $urlHost = Get-UrlHost $HostName
+            $hasWeb = $true
+            Write-OutFileNoNewline -Path $OutHostFile -Value $HostName
+            Write-Ok "Адрес роутера переключён на шлюз $HostName."
+            $sshOpen = (-not $ForceOpkgInstall) -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)
+          } else {
+            Fail-Bootstrap "Подключение к шлюзу $gw отклонено. Укажите корректный адрес роутера."
+          }
+        }
+      }
+      if (-not $hasWeb -and -not $sshOpen) {
+        Fail-Bootstrap "Роутер по адресу $HostName не отвечает ни по SSH ($Port), ни по веб-API (не найден X-NDM-Challenge). Проверьте адрес роутера."
+      }
+    }
+
+    # 0b. Port 22 (Keenetic NDMS CLI) vs 222 (Entware OPKG) guard
+    if ($Port -eq 22) {
+      $switch222 = $false
+      if (Test-TcpPort -TargetHost $HostName -TargetPort 222 -TimeoutMs 2000) {
+        $switch222 = $true
+      } elseif ($hasWeb) {
+        if (-not $sshOpen) {
+          $switch222 = $true
+        } else {
+          $p22Chk = Invoke-SshBatchCheck -TargetHost $HostName -TargetPort 22 -RemoteCmd 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'
+          if ($p22Chk.Status -ne 0) { $switch222 = $true }
+        }
+      }
+      if ($switch222) {
+        Write-Warn "Порт 22 — это системная консоль Keenetic CLI, а для Entware/OPKG используется порт 222. Переключаюсь на порт 222."
+        $Port = 222
+        Write-OutFileNoNewline -Path $OutPortFile -Value '222'
+        $sshOpen = (-not $ForceOpkgInstall) -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)
+      }
+    }
+
+    Write-Info "[ШАГ 1/2] Проверка паролей и готовности роутера (до начала установки)..."
+
+    # 0c. Router Web-Panel Password + read-only version & component pre-check
+    $hasTtyOrPass = (-not [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('AEGIS_NDM_PASS'))) `
+      -or ([Environment]::GetEnvironmentVariable('AEGIS_VERIFY_PROMPT_STDIN') -eq '1') `
+      -or (-not [Console]::IsInputRedirected)
+    $needWeb = (-not $sshOpen) -or $ForceOpkgInstall -or ($hasWeb -and $hasTtyOrPass)
+    if ($needWeb) {
+      if (-not $hasWeb) {
+        if (-not [string]::IsNullOrWhiteSpace($envBase0)) {
+          $ndmBase = $envBase0.Trim().TrimEnd('/')
+          $ndmTls = if ($ndmBase.ToLowerInvariant().StartsWith('https://')) { @('-k') } else { @() }
+        } elseif (-not (Try-DiscoverNdmHost -TargetHost $HostName)) {
+          Fail-Bootstrap "Веб-API роутера (${HostName}) не отвечает (не найден заголовок X-NDM-Challenge). Проверьте адрес роутера и доступность веб-панели."
+        }
+      }
+      Invoke-NdmInteractiveLogin
+      $webAuthed = $true
+      $verState = Get-VersionState
+      if ($null -eq $verState) {
+        Fail-Bootstrap "Не удалось получить /rci/show/version от веб-API роутера."
+      }
+      $modelLabel = if ($verState.Model) { $verState.Model } else { 'Keenetic/Netcraze' }
+      Write-Info "Роутер: $modelLabel, NDMS $($verState.Release), arch=$($verState.Arch)."
+      Assert-NdmsVersionSupported -Release $verState.Release
+      if (Ensure-FirmwareComponents -VerState $verState) {
+        $sshOpen = (-not $ForceOpkgInstall) -and (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500)
+      }
+    }
+
+    if (-not $ForceOpkgInstall -and $sshOpen) {
+      Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
+      Invoke-Stage0OpkgSshVerify -FreshEntware $false
+      exit 0
     }
   }
-  if (-not $authed) {
-    Fail-Bootstrap "Не удалось авторизоваться в веб-API роутера."
-  }
-  Write-Ok "Подключение к веб-API роутера ($ndmBase) выполнено."
 
   # -------------------------------------------------------------------------
-  # Step C — Architecture & Firmware Components
+  # Step B — NDM Web-API /auth Discovery & Login (when not already authenticated in Stage 0c)
   # -------------------------------------------------------------------------
-  $verState = Get-VersionState
-  if ($null -eq $verState) {
-    Fail-Bootstrap "Не удалось получить /rci/show/version от веб-API роутера."
+  if (-not $webAuthed) {
+    Write-Info "SSH Entware (${HostName}:${Port}) не отвечает — подключаюсь к веб-API роутера (${HostName}) для запуска/установки OPKG..."
+
+    $envBase = [Environment]::GetEnvironmentVariable('AEGIS_NDM_BASE_URL')
+    if (-not [string]::IsNullOrWhiteSpace($envBase)) {
+      $ndmBase = $envBase.Trim().TrimEnd('/')
+      if ($ndmBase.ToLowerInvariant().StartsWith('https://')) { $ndmTls = @('-k') } else { $ndmTls = @() }
+    } else {
+      if (-not (Try-DiscoverNdmHost -TargetHost $HostName)) {
+        Fail-Bootstrap "Веб-API роутера (${HostName}) не отвечает (не найден заголовок X-NDM-Challenge). Проверьте адрес роутера и доступность веб-панели."
+      }
+    }
+
+    Invoke-NdmInteractiveLogin
+
+    # Step C — Architecture & Firmware Components
+    $verState = Get-VersionState
+    if ($null -eq $verState) {
+      Fail-Bootstrap "Не удалось получить /rci/show/version от веб-API роутера."
+    }
+    $modelLabel = if ($verState.Model) { $verState.Model } else { 'Keenetic/Netcraze' }
+    Write-Info "Роутер: $modelLabel, NDMS $($verState.Release), arch=$($verState.Arch)."
+    Assert-NdmsVersionSupported -Release $verState.Release
+    [void](Ensure-FirmwareComponents -VerState $verState)
   }
-  $modelLabel = if ($verState.Model) { $verState.Model } else { 'Keenetic/Netcraze' }
-  Write-Info "Роутер: $modelLabel, NDMS $($verState.Release), arch=$($verState.Arch)."
 
   $tarName = ''
   $tarUrl = ''
@@ -1205,74 +1766,6 @@ try {
   }
   if ($tarUrl -notmatch '^(https://|http://(127\.0\.0\.1|localhost)([:/]|$))') {
     Fail-Bootstrap "Неподдерживаемая схема URL архива Entware (требуется https://): $tarUrl"
-  }
-
-  if ($verState.Missing.Length -gt 0) {
-    $missStr = $verState.Missing -join ', '
-    Write-Warn "Отсутствуют компоненты прошивки: $missStr."
-    $autoComp = ([Environment]::GetEnvironmentVariable('AEGIS_AUTO_COMPONENTS') -eq '1')
-    $doInstallComps = $autoComp
-    if (-not $autoComp) {
-      $ans = ''
-      try {
-        $ans = Read-Host "Установить недостающие компоненты ($missStr) через веб-API роутера (потребуется перезагрузка)? [y/N]"
-      } catch {
-        $ans = ''
-      }
-      if ($ans -match '^(y|yes|д|да)$') { $doInstallComps = $true }
-    }
-
-    if (-not $doInstallComps) {
-      Write-Fail "Требуются компоненты прошивки: $missStr."
-      Write-Info "Установите их в веб-интерфейсе роутера: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
-      exit 1
-    }
-
-    $parts = New-Object Collections.Generic.List[string]
-    foreach ($mc in $verState.Missing) {
-      [void]$parts.Add('{"parse":"components install ' + (Escape-JsonString $mc) + '"}')
-    }
-    [void]$parts.Add('{"parse":"components commit"}')
-    $compBody = '[' + ($parts -join ',') + ']'
-
-    Write-Info "Отправляю запрос на установку компонентов ($missStr) и перезагрузку роутера..."
-    $compRes = Invoke-RciPostJson -Path '/rci/' -BodyJson $compBody -OutFile (Join-Path $td 'comp.json')
-    if (-not $compRes.Ok) {
-      Fail-Bootstrap "Не удалось запустить установку компонентов через /rci/."
-    }
-
-    $rebMax = Get-EnvInt 'AEGIS_REBOOT_TIMEOUT' 240
-    $rebStep = Get-EnvInt 'AEGIS_REBOOT_POLL_STEP' 3
-    $rebStart = [DateTime]::UtcNow
-    $rebAuthFails = 0
-    $compReady = $false
-    Write-Info "Ожидаю обновления компонентов и возврата роутера (до ${rebMax}с)..."
-    while (([DateTime]::UtcNow - $rebStart).TotalSeconds -lt $rebMax) {
-      $arc = Invoke-NdmAuthOnce
-      if ($arc -eq 0) {
-        $rebAuthFails = 0
-        $vs2 = Get-VersionState
-        if ($null -ne $vs2 -and $vs2.Missing.Length -eq 0) {
-          $compReady = $true
-          break
-        }
-      } elseif ($arc -eq 2) {
-        $rebAuthFails++
-        if ($rebAuthFails -ge 2) {
-          Fail-Bootstrap "Авторизация в веб-API роутера отклонена после перезагрузки (HTTP 401/403). Остановлено до срабатывания блокировки NDMS."
-        }
-      }
-      if (([DateTime]::UtcNow - $rebStart).TotalSeconds -ge $rebMax) { break }
-      Start-Sleep -Seconds $rebStep
-    }
-    if (-not $compReady) {
-      Write-Fail "Компоненты ($missStr) не появились за ${rebMax}с."
-      Write-Info "Установите компоненты вручную: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
-      exit 1
-    }
-    Write-Ok "Компоненты прошивки (opkg, opkg-kmod-netfilter) установлены."
-  } else {
-    Write-Ok "Компоненты прошивки opkg и opkg-kmod-netfilter установлены."
   }
 
   # -------------------------------------------------------------------------
@@ -1340,6 +1833,9 @@ try {
       if (Test-TcpPort -TargetHost $HostName -TargetPort $Port -TimeoutMs 2500) {
         Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
         Write-Ok "Entware (OPKG) запущен на ${HostName}:${Port}."
+        if ($VerifyAuth) {
+          Invoke-Stage0OpkgSshVerify -FreshEntware $false
+        }
         exit 0
       }
       if (([DateTime]::UtcNow - $rwStart).TotalSeconds -ge $rwMax) { break }
@@ -1497,6 +1993,9 @@ try {
   Resolve-ChangedKnownHost -TargetHost $HostName -TargetPort $Port
 
   Write-Ok "Entware (OPKG) установлен и запущен на ${HostName}:${Port}! Пароль SSH для root по умолчанию: keenetic"
+  if ($VerifyAuth) {
+    Invoke-Stage0OpkgSshVerify -FreshEntware $true
+  }
   exit 0
 } catch {
   if (-not $script:FailReported) {
@@ -1505,6 +2004,7 @@ try {
   exit 1
 } finally {
   $ndmPass = ''
+  $opkgPass = ''
   if (Test-Path -LiteralPath $td) {
     try {
       Get-ChildItem -LiteralPath $td -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {

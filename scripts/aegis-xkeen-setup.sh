@@ -63,6 +63,7 @@ PRERUN_HAD_XKEEN_JSON="false"
 PRERUN_PREV_CORE="xray"
 PRERUN_HAD_MIHOMO_CFG="false"
 PRERUN_HAD_XRAY_CFGS="false"
+BACKUP_WAS_RUNNING="false"
 
 MODE="lazy"
 ACTION="run"
@@ -72,6 +73,10 @@ WAIT_STDIN_VERDICT=0
 BUNDLE_PATH=""
 
 PC_BOOTSTRAP_OPKG=0
+PC_VERIFY_AUTH=0
+PC_OUT_OPKG_PASS=""
+PC_OUT_HOST_FILE=""
+PC_OUT_PORT_FILE=""
 PC_HOST=""
 PC_PORT="222"
 PC_DISK=""
@@ -82,6 +87,7 @@ NDM_BASE=""
 NDM_TLS_OPT=""
 NDM_LOGIN=""
 NDM_PASS=""
+OPKG_PASS=""
 PC_ARCH=""
 PC_MODEL=""
 PC_RELEASE=""
@@ -372,6 +378,79 @@ normalize_pub_base() {
     esac
 }
 
+# Probe whether /dev/tty can actually be opened (avoids POSIX exec ENXIO abort when no controlling TTY)
+can_open_tty() {
+    ( : </dev/tty ) 2>/dev/null
+}
+
+can_rw_tty() {
+    ( : </dev/tty >/dev/tty ) 2>/dev/null
+}
+
+# Strip optional UTF-8 BOM and JSONC // or /* */ comments outside string literals.
+strip_jsonc_file() {
+    _sjf_f="$1"
+    [ -f "$_sjf_f" ] || return 1
+    LC_ALL=C awk '
+        BEGIN { in_str = 0; esc = 0; in_blk = 0 }
+        {
+            line = $0
+            if (NR == 1) sub(/^\357\273\277/, "", line)
+            sub(/\r$/, "", line)
+            out = ""
+            n = length(line)
+            i = 1
+            while (i <= n) {
+                c = substr(line, i, 1)
+                c2 = (i < n) ? substr(line, i, 2) : ""
+                if (in_blk) {
+                    if (c2 == "*/") { in_blk = 0; i += 2; continue }
+                    i++; continue
+                }
+                if (in_str) {
+                    out = out c
+                    if (esc) { esc = 0 }
+                    else if (c == "\\") { esc = 1 }
+                    else if (c == "\"") { in_str = 0 }
+                    i++; continue
+                }
+                if (c2 == "//") { break }
+                if (c2 == "/*") { in_blk = 1; i += 2; continue }
+                if (c == "\"") { in_str = 1 }
+                out = out c
+                i++
+            }
+            print out
+        }
+    ' "$_sjf_f"
+}
+
+is_valid_policy_name() {
+    _vpn_s="${1:-}"
+    [ -n "$_vpn_s" ] || return 1
+    [ "${#_vpn_s}" -le 128 ] || return 1
+    [ "$(printf '%s' "$_vpn_s" | wc -l | tr -d ' \t')" -eq 0 ] || return 1
+    case "$_vpn_s" in
+        *"|"*) return 1 ;;
+    esac
+    if printf '%s' "$_vpn_s" | LC_ALL=C grep -q '[[:cntrl:]]'; then
+        return 1
+    fi
+    return 0
+}
+
+normalize_ndms_version() {
+    printf '%s\n' "${1:-}" | LC_ALL=C awk -F'[.-]' '
+        {
+            maj = ($1 ~ /^[0-9]+$/) ? ($1 + 0) : 0
+            min = ($2 ~ /^[0-9]+$/) ? ($2 + 0) : 0
+            pat = ($3 ~ /^[0-9]+$/) ? ($3 + 0) : (($4 ~ /^[0-9]+$/) ? ($4 + 0) : 0)
+            printf "%d.%d.%d\n", maj, min, pat
+            exit
+        }
+    '
+}
+
 # Strict POSIX single-line read with timeout (0=line read, 1=EOF, 2=timeout)
 read_line_with_timeout() {
     _rlt_sec="$1"
@@ -379,9 +458,10 @@ read_line_with_timeout() {
     _rlt_src="${3:-stdin}"
     : > "$_rlt_out"
     _rlt_stat="${WORK}/rlt.stat.$$"
-    rm -f "$_rlt_stat"
+    _rlt_tmp="${_rlt_stat}.tmp"
+    rm -f "$_rlt_stat" "$_rlt_tmp"
 
-    if [ "$_rlt_src" = "tty" ] && [ -r /dev/tty ]; then
+    if [ "$_rlt_src" = "tty" ] && can_open_tty; then
         exec 3</dev/tty
     else
         exec 3<&0
@@ -390,13 +470,16 @@ read_line_with_timeout() {
     (
         if IFS= read -r _rlt_line <&3; then
             printf '%s\n' "$_rlt_line" > "$_rlt_out"
-            printf 'OK\n' > "$_rlt_stat"
+            printf 'OK\n' > "$_rlt_tmp"
+            mv -f "$_rlt_tmp" "$_rlt_stat"
         else
             if [ -n "${_rlt_line:-}" ]; then
                 printf '%s\n' "$_rlt_line" > "$_rlt_out"
-                printf 'OK\n' > "$_rlt_stat"
+                printf 'OK\n' > "$_rlt_tmp"
+                mv -f "$_rlt_tmp" "$_rlt_stat"
             else
-                printf 'EOF\n' > "$_rlt_stat"
+                printf 'EOF\n' > "$_rlt_tmp"
+                mv -f "$_rlt_tmp" "$_rlt_stat"
             fi
         fi
     ) >/dev/null 2>&1 &
@@ -406,10 +489,10 @@ read_line_with_timeout() {
     _rlt_elapsed=0
     while :; do
         if [ -f "$_rlt_stat" ]; then
-            _rlt_res="$(cat "$_rlt_stat" 2>/dev/null || true)"
             wait "$RLT_CHILD_PID" 2>/dev/null || true
             RLT_CHILD_PID=""
-            rm -f "$_rlt_stat"
+            _rlt_res="$(cat "$_rlt_stat" 2>/dev/null || true)"
+            rm -f "$_rlt_stat" "$_rlt_tmp"
             [ "$_rlt_res" = "OK" ] && return 0
             return 1
         fi
@@ -424,8 +507,12 @@ read_line_with_timeout() {
     kill -9 "$RLT_CHILD_PID" 2>/dev/null || true
     wait "$RLT_CHILD_PID" 2>/dev/null || true
     RLT_CHILD_PID=""
-    rm -f "$_rlt_stat"
+    rm -f "$_rlt_stat" "$_rlt_tmp"
     return 2
+}
+
+trim_ws_cr() {
+    printf '%s' "$1" | LC_ALL=C awk '{ gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, ""); print }'
 }
 
 ask_consent() {
@@ -434,13 +521,14 @@ ask_consent() {
     _ac_ans=""
     if [ -t 0 ]; then
         IFS= read -r _ac_ans || _ac_ans=""
-    elif [ -r /dev/tty ]; then
+    elif can_open_tty; then
         IFS= read -r _ac_ans </dev/tty || _ac_ans=""
     else
         IFS= read -r _ac_ans || _ac_ans=""
     fi
+    _ac_ans="$(trim_ws_cr "$_ac_ans")"
     case "$_ac_ans" in
-        y|Y|yes|YES|д|Д|да|ДА) return 0 ;;
+        y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -806,7 +894,7 @@ check_required_module() {
         return 0
     fi
     if [ "$_crm_fatal" = "fatal" ]; then
-        log_fail "Отсутствует модуль ядра ${_crm_mod}.ko. Установите компонент «Модули ядра подсистемы Netfilter» в веб-интерфейсе (Управление -> Параметры системы -> Изменить набор компонентов; при скрытии включите «Протокол IPv6») и перезагрузите роутер."
+        log_fail "Отсутствует модуль ядра ${_crm_mod}.ko. Установите компонент «Модули ядра подсистемы Netfilter» в веб-интерфейсе (Управление -> Общие настройки -> Изменить набор компонентов; при скрытии включите «Протокол IPv6») и перезагрузите роутер."
         PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
     else
         log_warn "Опциональный модуль ${_crm_mod}.ko не найден (функциональность может быть ограничена)."
@@ -820,21 +908,27 @@ check_required_module() {
 read_existing_xkeen_token() {
     _rext_f="${AEGIS_OPT}/etc/xkeen/xkeen.json"
     if [ -s "$_rext_f" ] && command -v jq >/dev/null 2>&1; then
-        _rext_tok="$(jq -r '.xkeen.rci_token // empty' "$_rext_f" 2>/dev/null || true)"
-        if [ -n "$_rext_tok" ] && is_valid_rci_token "$_rext_tok"; then
-            RCI_TOKEN="$_rext_tok"
+        _rext_clean="${WORK}/rext_clean.json"
+        if strip_jsonc_file "$_rext_f" > "$_rext_clean" 2>/dev/null; then
+            chmod 600 "$_rext_clean" 2>/dev/null || true
+            _rext_tok="$(jq -r '(.xkeen.rci_token? | strings)' "$_rext_clean" 2>/dev/null || true)"
+            if [ -n "$_rext_tok" ] && is_valid_rci_token "$_rext_tok"; then
+                RCI_TOKEN="$_rext_tok"
+            fi
+            _rext_pol="$(jq -r '(.xkeen.policy_name? | strings)' "$_rext_clean" 2>/dev/null || true)"
+            if is_valid_policy_name "$_rext_pol"; then
+                POLICY_NAME="$_rext_pol"
+            fi
         fi
-        _rext_pol="$(jq -r '.xkeen.policy_name // .xkeen.policy // empty' "$_rext_f" 2>/dev/null || true)"
-        if [ -n "$_rext_pol" ]; then
-            POLICY_NAME="$_rext_pol"
-        fi
+        : > "$_rext_clean" 2>/dev/null || true
+        rm -f "$_rext_clean" 2>/dev/null || true
     fi
 }
 
 parse_ndms_version_parts() {
-    _pnv_raw="$1"
-    NDMS_MAJOR="$(printf '%s' "$_pnv_raw" | awk -F. '{print $1}' | tr -cd '0-9')"
-    NDMS_MINOR="$(printf '%s' "$_pnv_raw" | awk -F. '{print $2}' | tr -cd '0-9')"
+    _pnv_norm="$(normalize_ndms_version "$1")"
+    NDMS_MAJOR="$(printf '%s' "$_pnv_norm" | awk -F. '{print $1}' | tr -cd '0-9')"
+    NDMS_MINOR="$(printf '%s' "$_pnv_norm" | awk -F. '{print $2}' | tr -cd '0-9')"
     [ -n "$NDMS_MAJOR" ] || NDMS_MAJOR=0
     [ -n "$NDMS_MINOR" ] || NDMS_MINOR=0
 }
@@ -943,11 +1037,12 @@ preflight_checks_1_to_6() {
         log_ok "Обнаружен роутер Keenetic / Netcraze (${NDMS_MODEL:-model?}, NDMS ${NDMS_RELEASE})."
     fi
 
-    # (2) NDMS >= 4.0, hard-block 5.1.9 & 4.3.10, NDMS >= 5.2 RCI token bootstrap
+    # (2) NDMS >= 4.0, hard-block 5.1.9 & 4.3.10 (including real 5.01.C.9.0-0 / 4.03.C.10.0-0 format), NDMS >= 5.2 RCI token bootstrap
     if [ -n "$NDMS_RELEASE" ]; then
-        case "$NDMS_RELEASE" in
-            5.1.9|5.1.9.*|4.3.10|4.3.10.*)
-                log_fail "Прошивка NDMS ${NDMS_RELEASE} заблокирована (дефект авторизации RCI; токен создать невозможно). Обновите прошивку роутера."
+        _p2_norm="$(normalize_ndms_version "$NDMS_RELEASE")"
+        case "$_p2_norm" in
+            5.1.9|4.3.10)
+                log_fail "Прошивка NDMS ${NDMS_RELEASE} (${_p2_norm}) заблокирована (дефект авторизации RCI; токен создать невозможно). Обновите прошивку роутера."
                 PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
                 ;;
             *)
@@ -964,7 +1059,11 @@ preflight_checks_1_to_6() {
 
     if [ "$PREFLIGHT_FAILS" -eq 0 ] && { [ "$NDMS_MAJOR" -gt 5 ] || { [ "$NDMS_MAJOR" -eq 5 ] && [ "$NDMS_MINOR" -ge 2 ]; }; }; then
         if [ "$_p1_code" = "401" ] || [ "$_p1_code" = "403" ] || [ -z "$RCI_TOKEN" ]; then
-            log_info "NDMS >= 5.2 требует RCI-токен (HTTP ${_p1_code}); генерация через ndmc..."
+            if [ "$_p1_code" = "000" ] && ! command -v curl >/dev/null 2>&1; then
+                log_info "NDMS >= 5.2 требует RCI-токен; генерация через ndmc..."
+            else
+                log_info "NDMS >= 5.2 требует RCI-токен (HTTP ${_p1_code}); генерация через ndmc..."
+            fi
             _p2_gen="$(ndmc_run 'authentication token generate XKeen' || true)"
             if ndmc_has_error "$_p2_gen"; then
                 log_fail "Не удалось создать RCI-токен через ndmc. Создайте токен вручную в веб-интерфейсе (Пользователи и доступ -> Токены доступа)."
@@ -983,6 +1082,8 @@ preflight_checks_1_to_6() {
                             log_fail "Созданный RCI-токен отклонён RCI (HTTP ${_p2_c2})."
                             PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
                         fi
+                    else
+                        log_ok "RCI-токен NDMS 5.2+ создан через ndmc."
                     fi
                 else
                     log_fail "Некорректный формат RCI-токена от ndmc. Создайте токен в веб-интерфейсе (Пользователи и доступ -> Токены доступа)."
@@ -1081,7 +1182,7 @@ preflight_checks_1_to_6() {
         else
             log_ok "ОЗУ: $((_p5_mem / 1024)) МБ, swap: $((_p5_swp / 1024)) МБ."
             if [ "$_p5_avl" -lt 40960 ]; then
-                log_warn "Доступно мало ОЗУ ($((_p5_avl / 1024)) МБ); базы Aegis компактны (~61 КБ)."
+                log_warn "Доступно мало ОЗУ ($((_p5_avl / 1024)) МБ): для стабильной работы предпочитайте компактный список geoblock (без refilter) или включите swap."
             fi
         fi
     else
@@ -1116,7 +1217,8 @@ preflight_checks_1_to_6() {
 }
 
 preflight_checks_7_to_9() {
-    # (7) Netfilter kernel modules
+    _p79_quiet="${1:-}"
+    # (7) Netfilter kernel modules & IPv6 support
     KVER="$(get_kernel_release)"
     check_required_module "xt_comment" "fatal" || true
     if [ "$BUNDLE_INBOUND" = "hybrid" ] || [ "$BUNDLE_INBOUND" = "tproxy" ]; then
@@ -1125,6 +1227,13 @@ preflight_checks_7_to_9() {
     fi
     check_required_module "xt_multiport" "warn" || true
     check_required_module "xt_dscp" "warn" || true
+
+    if command -v ip6tables >/dev/null 2>&1 || [ -f "${AEGIS_PROC_NET_DIR}/if_inet6" ]; then
+        [ "$_p79_quiet" = "quiet" ] || log_ok "Поддержка IPv6 / ip6tables обнаружена."
+    else
+        log_fail "[✗] Отсутствует поддержка IPv6 / ip6tables — установите компонент Keenetic «Протокол IPv6» (Управление -> Общие настройки -> Изменить набор компонентов) и перезагрузите роутер."
+        PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
+    fi
 
     # (8) Ports: hybrid never touches 443; tproxy requires SSL port != 443; check core ports
     if [ "$BUNDLE_CORE" = "xray" ] && [ "$BUNDLE_INBOUND" = "tproxy" ]; then
@@ -1140,10 +1249,10 @@ preflight_checks_7_to_9() {
             log_fail "Режим TProxy конфликтует с HTTPS админки роутера на порту 443. Выберите Hybrid или перенесите HTTPS-порт в веб-интерфейсе."
             PREFLIGHT_FAILS=$((PREFLIGHT_FAILS + 1))
         else
-            log_ok "Режим TProxy: HTTPS-порт роутера (${_p8_ssl_port}) не конфликтует с 443."
+            [ "$_p79_quiet" = "quiet" ] || log_ok "Режим TProxy: HTTPS-порт роутера (${_p8_ssl_port}) не конфликтует с 443."
         fi
     else
-        log_ok "Режим ${BUNDLE_INBOUND} (${BUNDLE_CORE}): порт 443 админки роутера не затрагивается."
+        [ "$_p79_quiet" = "quiet" ] || log_ok "Режим ${BUNDLE_INBOUND} (${BUNDLE_CORE}): порт 443 админки роутера не затрагивается."
     fi
 
     _p8_listeners=""
@@ -1187,7 +1296,7 @@ preflight_checks_7_to_9() {
         fi
     done
     if [ "$_p8_bad" -eq 0 ]; then
-        log_ok "Порты (${_p8_ports}) свободны или принадлежат xray/mihomo."
+        [ "$_p79_quiet" = "quiet" ] || log_ok "Порты (${_p8_ports}) свободны или принадлежат xray/mihomo."
     fi
 
     # (9) Existing state: *_bak.json, geoipset (ru_exclude_ipv*.lst), xkeen.json perms
@@ -1209,7 +1318,7 @@ preflight_checks_7_to_9() {
     if [ "$HAS_GEOIPSET" -eq 1 ]; then
         log_warn "Обнаружен geoipset (${AEGIS_OPT}/etc/xkeen/ipset/ru_exclude_ipv*.lst) — будет отключён через xkeen -dgips."
     else
-        log_ok "Конфликтующий geoipset не обнаружен."
+        [ "$_p79_quiet" = "quiet" ] || log_ok "Конфликтующий geoipset не обнаружен."
     fi
 
     if [ -f "${AEGIS_OPT}/etc/xkeen/xkeen.json" ] && ! is_mode_0600 "${AEGIS_OPT}/etc/xkeen/xkeen.json"; then
@@ -1262,9 +1371,13 @@ ensure_xkeen_json_token() {
     chmod 700 "$_ejt_dir"
 
     _ejt_base="${WORK}/empty_obj.json"
+    _ejt_clean="${WORK}/ejt_clean.json"
     printf '{}\n' > "$_ejt_base"
-    if [ -s "$_ejt_f" ] && jq -e 'type == "object"' "$_ejt_f" >/dev/null 2>&1; then
-        _ejt_src="$_ejt_f"
+    if [ -s "$_ejt_f" ] \
+       && strip_jsonc_file "$_ejt_f" > "$_ejt_clean" 2>/dev/null \
+       && jq -e 'type == "object"' "$_ejt_clean" >/dev/null 2>&1; then
+        chmod 600 "$_ejt_clean"
+        _ejt_src="$_ejt_clean"
     else
         _ejt_src="$_ejt_base"
     fi
@@ -2088,38 +2201,7 @@ is_empty_json_stub_file() {
     _ejs_f="$1"
     [ -f "$_ejs_f" ] || return 1
     command -v jq >/dev/null 2>&1 || return 1
-    LC_ALL=C awk '
-        BEGIN { in_str = 0; esc = 0; in_blk = 0 }
-        {
-            line = $0
-            if (NR == 1) sub(/^\357\273\277/, "", line)
-            sub(/\r$/, "", line)
-            out = ""
-            n = length(line)
-            i = 1
-            while (i <= n) {
-                c = substr(line, i, 1)
-                c2 = (i < n) ? substr(line, i, 2) : ""
-                if (in_blk) {
-                    if (c2 == "*/") { in_blk = 0; i += 2; continue }
-                    i++; continue
-                }
-                if (in_str) {
-                    out = out c
-                    if (esc) { esc = 0 }
-                    else if (c == "\\") { esc = 1 }
-                    else if (c == "\"") { in_str = 0 }
-                    i++; continue
-                }
-                if (c2 == "//") { break }
-                if (c2 == "/*") { in_blk = 1; i += 2; continue }
-                if (c == "\"") { in_str = 1 }
-                out = out c
-                i++
-            }
-            print out
-        }
-    ' "$_ejs_f" 2>/dev/null | jq -e 'type == "object" and (keys | length) == 0' >/dev/null 2>&1
+    strip_jsonc_file "$_ejs_f" 2>/dev/null | jq -e 'type == "object" and (keys | length) == 0' >/dev/null 2>&1
 }
 
 # ---------------------------------------------------------------------------
@@ -2145,6 +2227,7 @@ create_atomic_backup() {
     if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1; then
         _cab_was_run="true"
     fi
+    BACKUP_WAS_RUNNING="$_cab_was_run"
 
     _cab_was_auto="false"
     if [ -f "${AEGIS_OPT}/etc/init.d/S05xkeen" ] \
@@ -2332,36 +2415,75 @@ SNAP="\${BROOT}/\${SNAP_NAME}"
 _rb_save_dir=""
 trap 'rm -rf "\${_rb_save_dir:-}"' EXIT
 
-# 1. Disarm canary
-rm -f "\${AEGIS_TMP}/.aegis-canary-armed" 2>/dev/null || true
-if [ -f "\${AEGIS_TMP}/.aegis-canary.pid" ]; then
-    _p="\$(cat "\${AEGIS_TMP}/.aegis-canary.pid" 2>/dev/null || true)"
-    case "\$_p" in
-        *[!0-9]*|"") ;;
-        *)
-            kill -USR1 "\$_p" 2>/dev/null || true
-            _w=0
-            while kill -0 "\$_p" 2>/dev/null && [ "\$_w" -lt 2 ]; do
-                sleep 1
-                _w=\$((_w + 1))
-            done
-            if [ -f "\${AEGIS_TMP}/.aegis-canary.pid.sleep" ]; then
-                _sp="\$(cat "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true)"
-                case "\$_sp" in
-                    *[!0-9]*|"") ;;
-                    *) kill -9 "\$_sp" 2>/dev/null || true ;;
-                esac
-            fi
-            if kill -0 "\$_p" 2>/dev/null; then
-                kill "\$_p" 2>/dev/null || true
-                sleep 1
-                kill -9 "\$_p" 2>/dev/null || true
-            fi
-            ;;
-    esac
-    rm -f "\${AEGIS_TMP}/.aegis-canary.pid" "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true
-else
-    rm -f "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true
+strip_jsonc_file() {
+    _sjf_f="\$1"
+    [ -f "\$_sjf_f" ] || return 1
+    LC_ALL=C awk '
+        BEGIN { in_str = 0; esc = 0; in_blk = 0 }
+        {
+            line = \$0
+            if (NR == 1) sub(/^\\357\\273\\277/, "", line)
+            sub(/\\r\$/, "", line)
+            out = ""
+            n = length(line)
+            i = 1
+            while (i <= n) {
+                c = substr(line, i, 1)
+                c2 = (i < n) ? substr(line, i, 2) : ""
+                if (in_blk) {
+                    if (c2 == "*/") { in_blk = 0; i += 2; continue }
+                    i++; continue
+                }
+                if (in_str) {
+                    out = out c
+                    if (esc) { esc = 0 }
+                    else if (c == "\\\\") { esc = 1 }
+                    else if (c == "\\"") { in_str = 0 }
+                    i++; continue
+                }
+                if (c2 == "//") { break }
+                if (c2 == "/*") { in_blk = 1; i += 2; continue }
+                if (c == "\\"") { in_str = 1 }
+                out = out c
+                i++
+            }
+            print out
+        }
+    ' "\$_sjf_f"
+}
+
+# 1. Disarm canary (skipped when invoked directly by the canary watchdog itself)
+if [ "\${AEGIS_ROLLBACK_FROM_CANARY:-0}" != "1" ]; then
+    rm -f "\${AEGIS_TMP}/.aegis-canary-armed" 2>/dev/null || true
+    if [ -f "\${AEGIS_TMP}/.aegis-canary.pid" ]; then
+        _p="\$(cat "\${AEGIS_TMP}/.aegis-canary.pid" 2>/dev/null || true)"
+        case "\$_p" in
+            *[!0-9]*|"") ;;
+            *)
+                kill -USR1 "\$_p" 2>/dev/null || true
+                _w=0
+                while kill -0 "\$_p" 2>/dev/null && [ "\$_w" -lt 2 ]; do
+                    sleep 1
+                    _w=\$((_w + 1))
+                done
+                if [ -f "\${AEGIS_TMP}/.aegis-canary.pid.sleep" ]; then
+                    _sp="\$(cat "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true)"
+                    case "\$_sp" in
+                        *[!0-9]*|"") ;;
+                        *) kill -9 "\$_sp" 2>/dev/null || true ;;
+                    esac
+                fi
+                if kill -0 "\$_p" 2>/dev/null; then
+                    kill "\$_p" 2>/dev/null || true
+                    sleep 1
+                    kill -9 "\$_p" 2>/dev/null || true
+                fi
+                ;;
+        esac
+        rm -f "\${AEGIS_TMP}/.aegis-canary.pid" "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true
+    else
+        rm -f "\${AEGIS_TMP}/.aegis-canary.pid.sleep" 2>/dev/null || true
+    fi
 fi
 
 # 2. Synchronously stop XKeen (xray & mihomo) and clear dirty firewall markers
@@ -2409,15 +2531,15 @@ else
         mkdir -p "\$_rb_save_dir"
         chmod 700 "\$_rb_save_dir"
         if [ -s "\${AEGIS_OPT}/etc/xray/configs/01_log.json" ] \
-           && jq -e 'type == "object" and (.log | type == "object")' "\${AEGIS_OPT}/etc/xray/configs/01_log.json" >/dev/null 2>&1; then
+           && strip_jsonc_file "\${AEGIS_OPT}/etc/xray/configs/01_log.json" 2>/dev/null | jq -e 'type == "object" and (.log | type == "object")' >/dev/null 2>&1; then
             cp -p "\${AEGIS_OPT}/etc/xray/configs/01_log.json" "\${_rb_save_dir}/01_log.json"
         fi
         if [ -s "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" ] \
-           && jq -e 'type == "object" and (.inbounds | type == "array" and length > 0)' "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" >/dev/null 2>&1; then
+           && strip_jsonc_file "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" 2>/dev/null | jq -e 'type == "object" and (.inbounds | type == "array" and length > 0)' >/dev/null 2>&1; then
             cp -p "\${AEGIS_OPT}/etc/xray/configs/03_inbounds.json" "\${_rb_save_dir}/03_inbounds.json"
         fi
         if [ -s "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" ] \
-           && jq -e 'type == "object" and (.policy | type == "object")' "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" >/dev/null 2>&1; then
+           && strip_jsonc_file "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" 2>/dev/null | jq -e 'type == "object" and (.policy | type == "object")' >/dev/null 2>&1; then
             cp -p "\${AEGIS_OPT}/etc/xray/configs/06_policy.json" "\${_rb_save_dir}/06_policy.json"
         fi
     fi
@@ -2678,13 +2800,40 @@ if [ "\$WAS_AUTO" = "false" ] && [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
 fi
 
 if [ "\$WAS_RUN" = "true" ] && [ -x "\${AEGIS_OPT}/sbin/xkeen" ]; then
-    _tflag="-xtest"
-    [ "\$PREV_CORE" = "mihomo" ] && _tflag="-mtest"
-    if XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" "\$_tflag" >/dev/null 2>&1; then
-        XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -start >/dev/null 2>&1 || true
+    _rb_ok=0
+    if [ "\$PREV_CORE" = "mihomo" ]; then
+        _rb_mdir="\${AEGIS_OPT}/etc/mihomo"
+        _rb_mcfg="\${_rb_mdir}/config.yaml"
+        if [ -x "\${AEGIS_OPT}/sbin/mihomo" ]; then
+            _rb_merr="\${AEGIS_TMP}/.aegis-rb-mtest.\$\$"
+            : > "\$_rb_merr"
+            if CLASH_HOME_DIR="\$_rb_mdir" SSL_CERT_FILE="\${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+               "\${AEGIS_OPT}/sbin/mihomo" -t -d "\$_rb_mdir" -f "\$_rb_mcfg" </dev/null >/dev/null 2>"\$_rb_merr"; then
+                _rb_ok=1
+            elif grep -Eiq 'unknown flag|flag provided but not defined|usage:' "\$_rb_merr" 2>/dev/null \
+                 && CLASH_HOME_DIR="\$_rb_mdir" SSL_CERT_FILE="\${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+                    "\${AEGIS_OPT}/sbin/mihomo" -t </dev/null >/dev/null 2>&1; then
+                _rb_ok=1
+            fi
+            rm -f "\$_rb_merr" 2>/dev/null || true
+        elif XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -mtest </dev/null >/dev/null 2>&1; then
+            _rb_ok=1
+        fi
+    else
+        if [ -x "\${AEGIS_OPT}/sbin/xray" ]; then
+            if XRAY_LOCATION_ASSET="\${AEGIS_OPT}/etc/xray/dat" \
+               "\${AEGIS_OPT}/sbin/xray" run -test -confdir "\${AEGIS_OPT}/etc/xray/configs" </dev/null >/dev/null 2>&1; then
+                _rb_ok=1
+            fi
+        elif XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -xtest </dev/null >/dev/null 2>&1; then
+            _rb_ok=1
+        fi
+    fi
+    if [ "\$_rb_ok" -eq 1 ]; then
+        ( trap '' HUP; if command -v nohup >/dev/null 2>&1; then nohup env XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -start </dev/null >/dev/null 2>&1; else XKEEN_FOREGROUND=1 "\${AEGIS_OPT}/sbin/xkeen" -start </dev/null >/dev/null 2>&1; fi ) || true
         echo "Откат выполнен: прежние конфиги восстановлены (ядро \${PREV_CORE}), XKeen перезапущен." >&2
     else
-        echo "Откат выполнен: конфиги восстановлены (ядро \${PREV_CORE}), но xkeen \${_tflag} вернул ошибку (XKeen оставлен остановленным)." >&2
+        echo "Откат выполнен: конфиги восстановлены (ядро \${PREV_CORE}), но проверка конфига вернула ошибку (XKeen оставлен остановленным)." >&2
     fi
 else
     echo "Откат выполнен: прежнее состояние восстановлено, XKeen остановлен. Для полного удаления XKeen: xkeen -remove" >&2
@@ -2732,6 +2881,43 @@ RAW_OUT="\${DTMP}/report.raw"
 : > "\$RAW_OUT"
 chmod 600 "\$SECRETS_RAW" "\$SECRETS_FILE" "\$RAW_OUT"
 
+strip_jsonc_file() {
+    _sjf_f="\$1"
+    [ -f "\$_sjf_f" ] || return 1
+    LC_ALL=C awk '
+        BEGIN { in_str = 0; esc = 0; in_blk = 0 }
+        {
+            line = \$0
+            if (NR == 1) sub(/^\\357\\273\\277/, "", line)
+            sub(/\\r\$/, "", line)
+            out = ""
+            n = length(line)
+            i = 1
+            while (i <= n) {
+                c = substr(line, i, 1)
+                c2 = (i < n) ? substr(line, i, 2) : ""
+                if (in_blk) {
+                    if (c2 == "*/") { in_blk = 0; i += 2; continue }
+                    i++; continue
+                }
+                if (in_str) {
+                    out = out c
+                    if (esc) { esc = 0 }
+                    else if (c == "\\\\") { esc = 1 }
+                    else if (c == "\\"") { in_str = 0 }
+                    i++; continue
+                }
+                if (c2 == "//") { break }
+                if (c2 == "/*") { in_blk = 1; i += 2; continue }
+                if (c == "\\"") { in_str = 1 }
+                out = out c
+                i++
+            }
+            print out
+        }
+    ' "\$_sjf_f"
+}
+
 # Collect dynamic literal secrets to redact (tokens, UUIDs, keys, VPS IPs/domains, paths, subs)
 XF="\${AEGIS_OPT}/etc/xkeen/xkeen.json"
 OUTB="\${AEGIS_OPT}/etc/xray/configs/04_outbounds.json"
@@ -2740,19 +2926,27 @@ RCI_TOK=""
 POL_NAME="xkeen"
 
 if [ -s "\$XF" ] && command -v jq >/dev/null 2>&1; then
-    RCI_TOK="\$(jq -r '.xkeen.rci_token // empty' "\$XF" 2>/dev/null || true)"
-    case "\$RCI_TOK" in
-        ""|*[!A-Za-z0-9._~+/=-]*) RCI_TOK="" ;;
-    esac
-    _pn="\$(jq -r '.xkeen.policy_name // .xkeen.policy // empty' "\$XF" 2>/dev/null || true)"
-    [ -n "\$_pn" ] && POL_NAME="\$_pn"
-    [ -n "\$RCI_TOK" ] && printf '%s\n' "\$RCI_TOK" >> "\$SECRETS_RAW"
-    _ghp="\$(jq -r '.xkeen.gh_proxy // empty' "\$XF" 2>/dev/null || true)"
-    [ -n "\$_ghp" ] && printf '%s\n' "\$_ghp" >> "\$SECRETS_RAW"
+    _xf_clean="\${DTMP}/xkeen.clean.json"
+    if strip_jsonc_file "\$XF" > "\$_xf_clean" 2>/dev/null; then
+        chmod 600 "\$_xf_clean" 2>/dev/null || true
+        RCI_TOK="\$(jq -r '(.xkeen.rci_token? | strings)' "\$_xf_clean" 2>/dev/null || true)"
+        case "\$RCI_TOK" in
+            ""|*[!A-Za-z0-9._~+/=-]*) RCI_TOK="" ;;
+        esac
+        _pn="\$(jq -r '(.xkeen.policy_name? | strings)' "\$_xf_clean" 2>/dev/null || true)"
+        if [ -n "\$_pn" ] && [ "\${#_pn}" -le 128 ] \
+           && [ "\$(printf '%s' "\$_pn" | wc -l | tr -d ' \t')" -eq 0 ] \
+           && ! printf '%s' "\$_pn" | LC_ALL=C grep -q '[[:cntrl:]|]'; then
+            POL_NAME="\$_pn"
+        fi
+        [ -n "\$RCI_TOK" ] && printf '%s\n' "\$RCI_TOK" >> "\$SECRETS_RAW"
+        _ghp="\$(jq -r '(.xkeen.gh_proxy? | strings)' "\$_xf_clean" 2>/dev/null || true)"
+        [ -n "\$_ghp" ] && printf '%s\n' "\$_ghp" >> "\$SECRETS_RAW"
+    fi
 fi
 
 if [ -s "\$OUTB" ] && command -v jq >/dev/null 2>&1; then
-    jq -r '
+    strip_jsonc_file "\$OUTB" 2>/dev/null | jq -r '
         [
             .outbounds[]? | (
                 .settings.vnext[]?.address,
@@ -2788,7 +2982,7 @@ if [ -s "\$OUTB" ] && command -v jq >/dev/null 2>&1; then
                 .streamSettings.kcpSettings.seed?
             )
         ] | map(select(type == "string")) | .[]
-    ' "\$OUTB" 2>/dev/null >> "\$SECRETS_RAW" || true
+    ' 2>/dev/null >> "\$SECRETS_RAW" || true
 fi
 
 _YQ_BIN=""
@@ -3271,11 +3465,16 @@ merge_xkeen_json() {
     chmod 700 "$_mxj_dir"
 
     _mxj_base="${WORK}/mxj_base.json"
-    if [ -s "$_mxj_f" ] && jq -e 'type == "object"' "$_mxj_f" >/dev/null 2>&1; then
-        cp -p "$_mxj_f" "$_mxj_base"
+    _mxj_clean="${WORK}/mxj_clean.json"
+    if [ -s "$_mxj_f" ] \
+       && strip_jsonc_file "$_mxj_f" > "$_mxj_clean" 2>/dev/null \
+       && jq -e 'type == "object"' "$_mxj_clean" >/dev/null 2>&1; then
+        cp -p "$_mxj_clean" "$_mxj_base"
     else
         printf '{}\n' > "$_mxj_base"
     fi
+    : > "$_mxj_clean" 2>/dev/null || true
+    rm -f "$_mxj_clean" 2>/dev/null || true
     chmod 600 "$_mxj_base"
 
     if [ "$BUNDLE_CORE" = "xray" ]; then
@@ -3326,6 +3525,37 @@ merge_xkeen_json() {
     log_ok "xkeen.json объединён (права 0600, rci_token/policy/gh_proxy сохранены)."
 }
 
+validate_live_xray_config() {
+    if [ -x "${AEGIS_OPT}/sbin/xray" ]; then
+        XRAY_LOCATION_ASSET="${AEGIS_OPT}/etc/xray/dat" \
+            "${AEGIS_OPT}/sbin/xray" run -test -confdir "${AEGIS_OPT}/etc/xray/configs" </dev/null >/dev/null 2>&1
+        return $?
+    fi
+    XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -xtest </dev/null >/dev/null 2>&1
+}
+
+validate_live_mihomo_config() {
+    _vlm_dir="${AEGIS_OPT}/etc/mihomo"
+    _vlm_cfg="${_vlm_dir}/config.yaml"
+    if [ -x "${AEGIS_OPT}/sbin/mihomo" ]; then
+        _vlm_err="${WORK}/live_mtest.err"
+        : > "$_vlm_err"
+        if CLASH_HOME_DIR="$_vlm_dir" SSL_CERT_FILE="${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+           "${AEGIS_OPT}/sbin/mihomo" -t -d "$_vlm_dir" -f "$_vlm_cfg" </dev/null >/dev/null 2>"$_vlm_err"; then
+            rm -f "$_vlm_err" 2>/dev/null || true
+            return 0
+        elif grep -Eiq 'unknown flag|flag provided but not defined|usage:' "$_vlm_err" 2>/dev/null \
+             && CLASH_HOME_DIR="$_vlm_dir" SSL_CERT_FILE="${AEGIS_OPT}/etc/ssl/certs/ca-certificates.crt" \
+                "${AEGIS_OPT}/sbin/mihomo" -t </dev/null >/dev/null 2>&1; then
+            rm -f "$_vlm_err" 2>/dev/null || true
+            return 0
+        fi
+        rm -f "$_vlm_err" 2>/dev/null || true
+        return 1
+    fi
+    XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -mtest </dev/null >/dev/null 2>&1
+}
+
 swap_dat_and_configs_and_xtest() {
     mkdir -p "${AEGIS_OPT}/etc/xray/dat" "${AEGIS_OPT}/etc/xray/configs"
 
@@ -3361,13 +3591,13 @@ swap_dat_and_configs_and_xtest() {
         fi
     fi
 
-    if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -xtest </dev/null >/dev/null 2>&1; then
-        log_fail "xkeen -xtest вернул ошибку — выполняю автоматический откат!"
+    if ! validate_live_xray_config; then
+        log_fail "Проверка конфигурации Xray (xray run -test) вернула ошибку — выполняю автоматический откат!"
         CONFIGS_SWAPPED=0
         "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
         exit 1
     fi
-    log_ok "Конфигурация применена и прошла xkeen -xtest."
+    log_ok "Конфигурация применена и прошла проверку Xray (xray run -test)."
 }
 
 swap_mihomo_and_mtest() {
@@ -3411,13 +3641,13 @@ swap_mihomo_and_mtest() {
         fi
     fi
 
-    if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -mtest </dev/null >/dev/null 2>&1; then
-        log_fail "xkeen -mtest вернул ошибку — выполняю автоматический откат!"
+    if ! validate_live_mihomo_config; then
+        log_fail "Проверка конфигурации Mihomo (mihomo -t) вернула ошибку — выполняю автоматический откат!"
         CONFIGS_SWAPPED=0
         "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
         exit 1
     fi
-    log_ok "Конфигурация Mihomo применена (0600) и прошла xkeen -mtest."
+    log_ok "Конфигурация Mihomo применена (0600) и прошла проверку Mihomo (mihomo -t)."
 }
 
 # ---------------------------------------------------------------------------
@@ -3909,14 +4139,24 @@ start_canary_watchdog() {
         wait "$_scw_spid" 2>/dev/null || true
         rm -f "$_scw_spid_file" 2>/dev/null || true
         [ -f "$_scw_arm" ] || exit 0
-        XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || "${_scw_opt}/etc/init.d/S05xkeen" stop || true
-        if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
-            rm -f "${_scw_tmp}/.xkeen/ready" "${_scw_opt}/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh"
-            if [ -e "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
-                : > "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh"
+        rm -f "$_scw_pid" "$_scw_spid_file" 2>/dev/null || true
+        _scw_rb_ok=0
+        if [ -x "${_scw_opt}/bin/aegis-xkeen-rollback" ]; then
+            if AEGIS_OPT="$_scw_opt" AEGIS_TMP="$_scw_tmp" AEGIS_ROLLBACK_FROM_CANARY=1 \
+               "${_scw_opt}/bin/aegis-xkeen-rollback" >/dev/null 2>&1; then
+                _scw_rb_ok=1
             fi
-            killall -9 xray mihomo 2>/dev/null || true
-            XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || true
+        fi
+        if [ "$_scw_rb_ok" -ne 1 ]; then
+            XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || "${_scw_opt}/etc/init.d/S05xkeen" stop || true
+            if pidof xray >/dev/null 2>&1 || pidof mihomo >/dev/null 2>&1 || [ -s "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
+                rm -f "${_scw_tmp}/.xkeen/ready" "${_scw_opt}/etc/ndm/schedule.d/00-xkeen-hotspot-sync.sh"
+                if [ -e "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh" ]; then
+                    : > "${_scw_opt}/etc/ndm/netfilter.d/proxy.sh"
+                fi
+                killall -9 xray mihomo 2>/dev/null || true
+                XKEEN_FOREGROUND=1 "${_scw_opt}/sbin/xkeen" -stop || true
+            fi
         fi
         rm -f "$_scw_arm" "$_scw_pid" "$_scw_spid_file"
     ) </dev/null >/dev/null 2>&1 &
@@ -4002,12 +4242,14 @@ install_updater_and_cron() {
     chmod 600 "${_iuc_cf}.tmp.$$"
     mv -f "${_iuc_cf}.tmp.$$" "$_iuc_cf"
 
+    _iuc_lbl=".dat"
+    [ "$BUNDLE_CORE" = "mihomo" ] && _iuc_lbl="rule-set"
     if [ -x "${AEGIS_OPT}/etc/init.d/S05crond" ]; then
         "${AEGIS_OPT}/etc/init.d/S05crond" start >/dev/null 2>&1 || true
-        log_ok "Автообновление .dat и cron (S05crond) настроены: ${BUNDLE_CRON}."
+        log_ok "Автообновление ${_iuc_lbl} и cron (S05crond) настроены: ${BUNDLE_CRON}."
     elif [ -x "${AEGIS_OPT}/etc/init.d/S10cron" ]; then
         "${AEGIS_OPT}/etc/init.d/S10cron" start >/dev/null 2>&1 || true
-        log_ok "Автообновление .dat и cron (S10cron) настроены: ${BUNDLE_CRON}."
+        log_ok "Автообновление ${_iuc_lbl} и cron (S10cron) настроены: ${BUNDLE_CRON}."
     else
         log_warn "Запись cron добавлена, но скрипт запуска S05crond / S10cron не найден."
     fi
@@ -4035,7 +4277,7 @@ run_pre_reboot_readiness_check() {
     read_existing_xkeen_token
     if [ -f "${AEGIS_OPT}/etc/xkeen/xkeen.json" ]; then
         chmod 600 "${AEGIS_OPT}/etc/xkeen/xkeen.json"
-        if jq -e . "${AEGIS_OPT}/etc/xkeen/xkeen.json" >/dev/null 2>&1; then
+        if strip_jsonc_file "${AEGIS_OPT}/etc/xkeen/xkeen.json" 2>/dev/null | jq -e 'type == "object"' >/dev/null 2>&1; then
             rci_get "/rci/show/ip/policy" "${WORK}/prr_pol.json" "${WORK}/prr_pol.code"
             _prr_code="$(cat "${WORK}/prr_pol.code" 2>/dev/null || printf '000')"
             if [ "$_prr_code" = "200" ]; then
@@ -4118,11 +4360,13 @@ do_commit() {
     fi
 
     if [ "$BUNDLE_AUTO_UPDATE" = "true" ]; then
+        _dc_upd_lbl=".dat"
+        [ "$BUNDLE_CORE" = "mihomo" ] && _dc_upd_lbl="rule-set"
         if [ "$MODE" = "guided" ]; then
-            if ask_consent "Установить ежедневное автообновление баз Aegis (.dat) через cron?"; then
+            if ask_consent "Установить ежедневное автообновление списков Aegis (${_dc_upd_lbl}) через cron?"; then
                 install_updater_and_cron
             else
-                log_info "Автообновление .dat пропущено."
+                log_info "Автообновление ${_dc_upd_lbl} пропущено."
             fi
         else
             install_updater_and_cron
@@ -4167,6 +4411,17 @@ do_abort() {
         stop_xkeen_sync
         log_warn "XKeen остановлен (резервная копия ещё не создавалась)."
     fi
+}
+
+print_stage1_readiness_checklist() {
+    printf '\n=== Итоговый чек-лист готовности роутера ===\n' >&2
+    printf '  [✓] Прошивка NDMS и локальный API роутера (RCI) ...... OK\n' >&2
+    printf '  [✓] Компоненты (OPKG, Netfilter, IPv6) ............... OK\n' >&2
+    printf '  [✓] Память и накопитель (/opt, /tmp, ОЗУ) ............ OK\n' >&2
+    printf '  [✓] Зависимости Entware и сетевые порты .............. OK\n' >&2
+    printf '  [✓] Доступ к интернету и пакет Aegis (SHA-256) ....... OK\n' >&2
+    printf '  [✓] Проверка конфига ядра и связь с VPN-ключом ....... OK\n' >&2
+    log_info "Все галочки [✓] закрыты — начинаю применение конфигурации и запуск XKeen..."
 }
 
 # ---------------------------------------------------------------------------
@@ -4221,12 +4476,12 @@ run_stage1() {
     # If decode tools already exist, verify SHA-256 & decode BEFORE any opkg/write
     if [ "$_rs_have_bundle_tools" -eq 1 ]; then
         if [ "$PREFLIGHT_FAILS" -gt 0 ]; then
-            die "Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
+            die "[✗] Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
         fi
         decode_and_validate_bundle
         preflight_checks_7_to_9
         if [ "$PREFLIGHT_FAILS" -gt 0 ]; then
-            die "Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
+            die "[✗] Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
         fi
         if [ "$MODE" = "guided" ]; then
             ask_consent "Установить недостающие пакеты/XKeen (при необходимости) и продолжить?" \
@@ -4237,7 +4492,7 @@ run_stage1() {
         # Fresh Entware lacking jq/base64/sha256sum: check xt_comment & ports before opkg
         preflight_checks_7_to_9
         if [ "$PREFLIGHT_FAILS" -gt 0 ]; then
-            die "Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
+            die "[✗] Предпроверка не пройдена (${PREFLIGHT_FAILS} ошибок) — изменения на роутере не вносились."
         fi
         if [ "$MODE" = "guided" ]; then
             ask_consent "Установить пакеты Entware (${MISSING_OPKG_PKGS}) и XKeen?" \
@@ -4245,10 +4500,10 @@ run_stage1() {
         fi
         install_missing_opkg_pkgs
         decode_and_validate_bundle
-        # Re-run mode-specific checks 7..8 now that bundle inbound mode is known
-        preflight_checks_7_to_9
+        # Re-run mode-specific checks 7..8 now that bundle inbound mode is known (quiet OKs to avoid duplicates)
+        preflight_checks_7_to_9 quiet
         if [ "$PREFLIGHT_FAILS" -gt 0 ]; then
-            die "Предпроверка режима ${BUNDLE_INBOUND} не пройдена."
+            die "[✗] Предпроверка режима ${BUNDLE_INBOUND} не пройдена."
         fi
     fi
 
@@ -4290,6 +4545,8 @@ run_stage1() {
             || die "Отменено пользователем — конфиги роутера не изменены."
     fi
 
+    print_stage1_readiness_checklist
+
     # Atomic backup + install rollback & diag helpers + merge xkeen.json + swap + live test
     create_atomic_backup
     install_rollback_helper
@@ -4308,7 +4565,11 @@ run_stage1() {
     ensure_policy_guard || _rs_prc=$?
     if [ "$_rs_prc" -eq 20 ]; then
         CONFIGS_SWAPPED=0
-        log_warn "Создайте политику «${POLICY_NAME}» с провайдером и тестовым устройством в веб-интерфейсе, затем запустите: xkeen -start"
+        if [ "$BACKUP_WAS_RUNNING" = "true" ] && [ -x "${AEGIS_OPT}/bin/aegis-xkeen-rollback" ]; then
+            log_warn "Политика «${POLICY_NAME}» не подтверждена; XKeen уже был запущен — восстанавливаю прежнее рабочее состояние."
+            "${AEGIS_OPT}/bin/aegis-xkeen-rollback" || true
+        fi
+        log_warn "Создайте политику «${POLICY_NAME}» с провайдером и тестовым устройством в веб-интерфейсе, затем повторите команду установки Aegis (она включит автообновление и автозапуск)."
         printf '__AEGIS_POLICY_MANUAL__\n'
         return 20
     elif [ "$_rs_prc" -ne 0 ]; then
@@ -4324,7 +4585,15 @@ run_stage1() {
     # Ensure already-running xray/proxy.sh are stopped so xkeen -start reloads fresh configs & firewall rules
     stop_xkeen_sync
 
-    if ! XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -start </dev/null >/dev/null 2>&1; then
+    # Start XKeen with SIGHUP ignored (nohup + trap '' HUP) so closing an ssh -t PTY never kills xray/mihomo
+    if ! (
+        trap '' HUP
+        if command -v nohup >/dev/null 2>&1; then
+            nohup env XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -start </dev/null >/dev/null 2>&1
+        else
+            XKEEN_FOREGROUND=1 "${AEGIS_OPT}/sbin/xkeen" -start </dev/null >/dev/null 2>&1
+        fi
+    ); then
         log_fail "Не удалось запустить XKeen — выполняю немедленный откат!"
         do_abort
         exit 1
@@ -4665,6 +4934,15 @@ pc_ensure_ssh_dir() {
     return 0
 }
 
+pc_ssh_is_dropbear() {
+    _psd_v="$(ssh -V 2>&1 || true)"
+    case "$_psd_v" in
+        *OpenSSH*|*"REMOTE HOST IDENTIFICATION"*) return 1 ;;
+        *[Dd]ropbear*|*dbclient*) return 0 ;;
+    esac
+    return 1
+}
+
 pc_clear_known_host_file() {
     _ckf_file="$1"
     _ckf_h="$2"
@@ -4675,6 +4953,9 @@ pc_clear_known_host_file() {
         ssh-keygen -f "$_ckf_file" -R "[${_ckf_h}]:22" >/dev/null 2>&1 || true
     else
         ssh-keygen -f "$_ckf_file" -R "[${_ckf_h}]:${_ckf_p}" >/dev/null 2>&1 || true
+        if pc_ssh_is_dropbear || printf '%s\n' "${PC_SSH_LAST_OUT:-}" | LC_ALL=C grep -Eiq 'host key mismatch for'; then
+            ssh-keygen -f "$_ckf_file" -R "$_ckf_h" >/dev/null 2>&1 || true
+        fi
     fi
 }
 
@@ -4696,6 +4977,9 @@ pc_clear_known_host() {
         ssh-keygen -R "[${_ckh_h}]:22" >/dev/null 2>&1 || true
     else
         ssh-keygen -R "[${_ckh_h}]:${_ckh_p}" >/dev/null 2>&1 || true
+        if pc_ssh_is_dropbear || printf '%s\n' "${PC_SSH_LAST_OUT:-}" | LC_ALL=C grep -Eiq 'host key mismatch for'; then
+            ssh-keygen -R "$_ckh_h" >/dev/null 2>&1 || true
+        fi
     fi
 
     _ckh_home="$(pc_effective_home_dir)"
@@ -4819,10 +5103,10 @@ pc_ssh_port_open() {
         PC_SSH_LAST_OUT="$_pso_out"
     fi
 
-    if [ "$_pso_rc" -ne 0 ] && printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'connection refused|timed out|no route to host|network is unreachable|connection reset|kex_exchange_identification|could not resolve'; then
+    if [ "$_pso_rc" -ne 0 ] && printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'connection refused|timed out|no route to host|network is unreachable|connection reset|kex_exchange_identification|could not resolve|error resolving|connection failed|error connecting'; then
         return 1
     fi
-    if printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed'; then
+    if printf '%s\n' "$_pso_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed|host key mismatch for'; then
         PC_SSH_HOSTKEY_CHANGED=1
     fi
     return 0
@@ -4875,7 +5159,7 @@ pc_resolve_changed_known_host() {
         *)
             _rck_ans=""
             _rck_read_rc=0
-            if [ -t 0 ] && [ -r /dev/tty ] && [ -w /dev/tty ]; then
+            if [ -t 0 ] && can_rw_tty; then
                 printf 'Обновить запись %s в known_hosts и продолжить? [Y/n]: ' "$_rck_lbl" >/dev/tty
                 IFS= read -r _rck_ans </dev/tty || _rck_read_rc=$?
             else
@@ -4885,11 +5169,11 @@ pc_resolve_changed_known_host() {
             _rck_ans="$(printf '%s' "$_rck_ans" | LC_ALL=C awk '{ gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, ""); print }')"
             if [ "$_rck_read_rc" -eq 0 ]; then
                 case "$_rck_ans" in
-                    ""|y|Y|yes|YES|д|Д|да|ДА) _rck_ok=1 ;;
+                    ""|y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) _rck_ok=1 ;;
                 esac
             else
                 case "$_rck_ans" in
-                    y|Y|yes|YES|д|Д|да|ДА) _rck_ok=1 ;;
+                    y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) _rck_ok=1 ;;
                 esac
             fi
             ;;
@@ -4944,6 +5228,296 @@ pc_probe_ndm_base() {
         -D "$_pnb_hdr" -o /dev/null \
         "${_pnb_base}/auth" 2>/dev/null || true
     [ -n "$(pc_extract_hdr "$_pnb_hdr" "X-NDM-Challenge")" ]
+}
+
+pc_ndm_try_discover_host() {
+    _pndh_host="$1"
+    _pndh_override="${2:-}"
+    if [ -n "$_pndh_override" ]; then
+        _pndh_b="${_pndh_override%/}"
+        case "$_pndh_b" in
+            https://*) _pndh_t="-k" ;;
+            *)         _pndh_t="" ;;
+        esac
+        if pc_probe_ndm_base "$_pndh_b" "$_pndh_t"; then
+            NDM_BASE="$_pndh_b"
+            NDM_TLS_OPT="$_pndh_t"
+            return 0
+        fi
+        return 1
+    fi
+    _pndh_uh="$(pc_url_host "$_pndh_host")"
+    if pc_probe_ndm_base "http://${_pndh_uh}" ""; then
+        NDM_BASE="http://${_pndh_uh}"
+        NDM_TLS_OPT=""
+        return 0
+    fi
+    if pc_probe_ndm_base "https://${_pndh_uh}" "-k"; then
+        NDM_BASE="https://${_pndh_uh}"
+        NDM_TLS_OPT="-k"
+        return 0
+    fi
+    if pc_probe_ndm_base "https://${_pndh_uh}:8443" "-k"; then
+        NDM_BASE="https://${_pndh_uh}:8443"
+        NDM_TLS_OPT="-k"
+        return 0
+    fi
+    return 1
+}
+
+pc_detect_default_gateway() {
+    _pdg_gw=""
+    if [ -n "${AEGIS_PC_DEFAULT_GW:-}" ]; then
+        _pdg_gw="$AEGIS_PC_DEFAULT_GW"
+    elif command -v route >/dev/null 2>&1; then
+        _pdg_gw="$(route -n get default 2>/dev/null | awk '/gateway:/ {print $2; exit}' || true)"
+    fi
+    if [ -z "$_pdg_gw" ] && command -v ip >/dev/null 2>&1; then
+        _pdg_gw="$(ip -4 route show default 2>/dev/null | awk '/^default/ {for (i=1;i<=NF;i++) if ($i=="via" && i<NF) {print $(i+1); exit}}' || true)"
+    fi
+    if [ -z "$_pdg_gw" ] && command -v netstat >/dev/null 2>&1; then
+        _pdg_gw="$(netstat -rn 2>/dev/null | awk '($1=="default" || $1=="0.0.0.0") && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $2; exit}' || true)"
+    fi
+    _pdg_gw="$(printf '%s' "$_pdg_gw" | tr -d '\r\n \t')"
+    printf '%s\n' "$_pdg_gw" | LC_ALL=C grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
+    printf '%s' "$_pdg_gw"
+    return 0
+}
+
+pc_write_out_file() {
+    _pwo_path="$1"
+    _pwo_val="$2"
+    [ -n "$_pwo_path" ] || return 0
+    pc_has_ctrl_chars "$_pwo_path" && die "Некорректный путь выходного файла."
+    [ ! -L "$_pwo_path" ] || die "Выходной файл не может быть симлинком: ${_pwo_path}."
+    (
+        umask 077
+        printf '%s' "$_pwo_val" > "$_pwo_path"
+        chmod 600 "$_pwo_path"
+    )
+}
+
+pc_ask_yes_default() {
+    _pyd_prompt="$1"
+    _pyd_ans=""
+    _pyd_rc=0
+    if [ -t 0 ] && can_rw_tty; then
+        printf '%s ' "$_pyd_prompt" >/dev/tty
+        IFS= read -r _pyd_ans </dev/tty || _pyd_rc=$?
+    else
+        printf '%s ' "$_pyd_prompt" >&2
+        IFS= read -r _pyd_ans || _pyd_rc=$?
+    fi
+    _pyd_ans="$(printf '%s' "$_pyd_ans" | LC_ALL=C awk '{ gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, ""); print }')"
+    if [ "$_pyd_rc" -eq 0 ]; then
+        case "$_pyd_ans" in
+            ""|y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) return 0 ;;
+        esac
+    else
+        case "$_pyd_ans" in
+            y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) return 0 ;;
+        esac
+    fi
+    return 1
+}
+
+pc_ssh_kh_opt() {
+    if [ -n "${AEGIS_KNOWN_HOSTS_FILE:-}" ]; then
+        case "$AEGIS_KNOWN_HOSTS_FILE" in
+            *[[:space:]]*) printf 'UserKnownHostsFile="%s"' "$AEGIS_KNOWN_HOSTS_FILE" ;;
+            *)             printf 'UserKnownHostsFile=%s' "$AEGIS_KNOWN_HOSTS_FILE" ;;
+        esac
+    fi
+}
+
+pc_ssh_batch_cmd() {
+    _sbc_h="$1"
+    _sbc_p="$2"
+    _sbc_cmd="$3"
+    PC_SSH_HOSTKEY_CHANGED=0
+    PC_SSH_LAST_OUT=""
+    _sbc_kh_opt="$(pc_ssh_kh_opt)"
+    _sbc_exec() {
+        _se_hk="$1"
+        set -- -p "$_sbc_p"
+        [ -n "$_sbc_kh_opt" ] && set -- "$@" -o "$_sbc_kh_opt"
+        set -- "$@" -o BatchMode=yes -o ConnectTimeout=3 -o NumberOfPasswordPrompts=0
+        [ -n "$_se_hk" ] && set -- "$@" -o "$_se_hk"
+        # shellcheck disable=SC2029
+        ssh "$@" "root@${_sbc_h}" "$_sbc_cmd" </dev/null 2>&1
+    }
+    _sbc_rc=0
+    _sbc_out="$(_sbc_exec "StrictHostKeyChecking=accept-new")" || _sbc_rc=$?
+    if [ "$_sbc_rc" -ne 0 ] && printf '%s\n' "$_sbc_out" | LC_ALL=C grep -Eiq 'bad configuration option|unsupported option'; then
+        _sbc_rc=0
+        if pc_known_host_present "$_sbc_h" "$_sbc_p"; then
+            _sbc_out="$(_sbc_exec "StrictHostKeyChecking=yes")" || _sbc_rc=$?
+        else
+            _sbc_out="$(_sbc_exec "StrictHostKeyChecking=no")" || _sbc_rc=$?
+        fi
+    fi
+    PC_SSH_LAST_OUT="$_sbc_out"
+    if printf '%s\n' "$_sbc_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed|host key mismatch for'; then
+        PC_SSH_HOSTKEY_CHANGED=1
+        return 2
+    fi
+    if [ "$_sbc_rc" -eq 0 ] && printf '%s\n' "$_sbc_out" | grep -q '__AEGIS_SSH_OK__'; then
+        return 0
+    fi
+    return 1
+}
+
+pc_ssh_verify_password() {
+    _svp_h="$1"
+    _svp_p="$2"
+    _svp_pw="$3"
+    _svp_cmd="${4:-echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]}"
+    _svp_tok="${5:-__AEGIS_SSH_OK__}"
+    PC_SSH_HOSTKEY_CHANGED=0
+    PC_SSH_LAST_OUT=""
+
+    if pc_ssh_is_dropbear; then
+        _svp_rc=0
+        _svp_out="$(DROPBEAR_PASSWORD="$_svp_pw" ssh -p "$_svp_p" "root@${_svp_h}" "$_svp_cmd" </dev/null 2>&1)" || _svp_rc=$?
+        PC_SSH_LAST_OUT="$_svp_out"
+        if printf '%s\n' "$_svp_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed|host key mismatch for'; then
+            PC_SSH_HOSTKEY_CHANGED=1
+            return 2
+        fi
+        if [ "$_svp_rc" -eq 0 ] && printf '%s\n' "$_svp_out" | grep -q "$_svp_tok"; then
+            return 0
+        fi
+        return 1
+    fi
+
+    _svp_pwf="${PC_BOOT_TMP}/ap.pw.$$"
+    _svp_aps="${PC_BOOT_TMP}/ap.sh"
+    (
+        umask 077
+        printf '%s' "$_svp_pw" > "$_svp_pwf"
+        chmod 600 "$_svp_pwf"
+        cat <<'AEGIS_STAGE0_AP_EOF' > "$_svp_aps"
+#!/bin/sh
+case "${1:-}" in
+    *[Pp]assword*|*PASSWORD*|*[Пп]ароль*|*ПАРОЛЬ*)
+        cat "${AEGIS_AP_PW}"
+        printf '\n'
+        ;;
+    *)
+        exit 1
+        ;;
+esac
+AEGIS_STAGE0_AP_EOF
+        chmod 700 "$_svp_aps"
+    )
+
+    _svp_kh_opt="$(pc_ssh_kh_opt)"
+    _svp_run_ssh() {
+        _srs_hk="$1"
+        set -- -p "$_svp_p"
+        [ -n "$_svp_kh_opt" ] && set -- "$@" -o "$_svp_kh_opt"
+        set -- "$@" -o ConnectTimeout=5 -o NumberOfPasswordPrompts=1
+        [ -n "$_srs_hk" ] && set -- "$@" -o "$_srs_hk"
+        if command -v setsid >/dev/null 2>&1; then
+            AEGIS_AP_PW="$_svp_pwf" SSH_ASKPASS="$_svp_aps" SSH_ASKPASS_REQUIRE=force DISPLAY="aegis:0" \
+                setsid ssh "$@" "root@${_svp_h}" "$_svp_cmd" </dev/null 2>&1
+        else
+            # shellcheck disable=SC2029
+            AEGIS_AP_PW="$_svp_pwf" SSH_ASKPASS="$_svp_aps" SSH_ASKPASS_REQUIRE=force DISPLAY="aegis:0" \
+                ssh "$@" "root@${_svp_h}" "$_svp_cmd" </dev/null 2>&1
+        fi
+    }
+
+    _svp_rc=0
+    _svp_out="$(_svp_run_ssh "StrictHostKeyChecking=accept-new")" || _svp_rc=$?
+    if [ "$_svp_rc" -ne 0 ] && printf '%s\n' "$_svp_out" | LC_ALL=C grep -Eiq 'bad configuration option|unsupported option'; then
+        _svp_rc=0
+        if pc_known_host_present "$_svp_h" "$_svp_p"; then
+            _svp_out="$(_svp_run_ssh "StrictHostKeyChecking=yes")" || _svp_rc=$?
+        else
+            _svp_out="$(_svp_run_ssh "StrictHostKeyChecking=no")" || _svp_rc=$?
+        fi
+    fi
+
+    : > "$_svp_pwf" 2>/dev/null || true
+    rm -f "$_svp_pwf" 2>/dev/null || true
+    PC_SSH_LAST_OUT="$_svp_out"
+
+    if printf '%s\n' "$_svp_out" | LC_ALL=C grep -Eiq 'REMOTE HOST IDENTIFICATION HAS CHANGED|Host key for .* has changed|host key mismatch for'; then
+        PC_SSH_HOSTKEY_CHANGED=1
+        return 2
+    fi
+    if [ "$_svp_rc" -eq 0 ] && printf '%s\n' "$_svp_out" | grep -q "$_svp_tok"; then
+        return 0
+    fi
+    return 1
+}
+
+pc_check_router_internet_ssh() {
+    _cri_use_pass="${1:-0}"
+    # Fresh Entware ships BusyBox wget without SSL/--spider and no curl/ca-bundle yet;
+    # chain HTTPS curl (only when CA bundle is present) -> HTTP wget -> nslookup via ||.
+    # shellcheck disable=SC2016
+    _cri_base='PATH="$PATH:/opt/bin:/opt/sbin"; { { command -v curl >/dev/null 2>&1 && { [ -s /opt/etc/ssl/certs/ca-certificates.crt ] || [ -s /etc/ssl/certs/ca-certificates.crt ]; } && { curl --noproxy "*" -fsSI --connect-timeout 5 --max-time 10 https://raw.githubusercontent.com >/dev/null 2>&1 || curl --noproxy "*" -fsSI --connect-timeout 5 --max-time 10 https://bin.entware.net >/dev/null 2>&1; }; } || { command -v wget >/dev/null 2>&1 && wget -qO /dev/null http://bin.entware.net/ >/dev/null 2>&1; } || { command -v nslookup >/dev/null 2>&1 && { nslookup raw.githubusercontent.com >/dev/null 2>&1 || nslookup bin.entware.net >/dev/null 2>&1; }; }; }'
+    if [ "$_cri_use_pass" -eq 1 ]; then
+        if pc_ssh_verify_password "$PC_HOST" "$PC_PORT" "$OPKG_PASS" "${_cri_base} && echo __AEGIS_INET_OK__" "__AEGIS_INET_OK__"; then
+            log_ok "Доступ роутера к интернету (DNS / HTTPS) подтверждён."
+            return 0
+        fi
+    else
+        if pc_ssh_batch_cmd "$PC_HOST" "$PC_PORT" "${_cri_base} && echo __AEGIS_SSH_OK__"; then
+            log_ok "Доступ роутера к интернету (DNS / HTTPS) подтверждён."
+            return 0
+        fi
+    fi
+    die "[✗] Доступ роутера к интернету (DNS / HTTPS) не подтверждён (raw.githubusercontent.com / bin.entware.net недоступны). Проверьте DNS/время роутера или используйте офлайн-скрипт."
+}
+
+pc_print_stage0_checklist() {
+    case "${#PC_PORT}" in
+        1) _s0_dots='...............' ;;
+        2) _s0_dots='..............' ;;
+        3) _s0_dots='.............' ;;
+        4) _s0_dots='............' ;;
+        5) _s0_dots='...........' ;;
+        *) _s0_dots='...' ;;
+    esac
+    printf '\n=== Чек-лист готовности (ШАГ 1/2) ===\n' >&2
+    printf '  [✓] Интернет на ПК и целостность установщика (SHA-256) .... OK\n' >&2
+    printf '  [✓] Связь с роутером, прошивка NDMS и пароль веб-панели ... OK\n' >&2
+    printf '  [✓] Компоненты Keenetic (OPKG, Netfilter, IPv6) ........... OK\n' >&2
+    printf '  [✓] Накопитель под OPKG (ext4 / внутренняя память) ........ OK\n' >&2
+    printf '  [✓] Доступ SSH OPKG (root, порт %s) и пароль %s OK\n' "$PC_PORT" "$_s0_dots" >&2
+    printf '  [✓] Доступ роутера к интернету (DNS / HTTPS) .............. OK\n' >&2
+}
+
+pc_prompt_opkg_pass() {
+    _pop_in=""
+    _pop_ok=1
+    if [ -t 0 ] && can_rw_tty; then
+        printf '2) Пароль SSH Entware/OPKG (root@%s, порт %s) [Enter = keenetic]: ' "$PC_HOST" "$PC_PORT" >/dev/tty
+        STTY_ECHO_OFF=1
+        stty -echo </dev/tty 2>/dev/null || true
+        IFS= read -r _pop_in </dev/tty || _pop_ok=0
+        stty echo </dev/tty 2>/dev/null || true
+        STTY_ECHO_OFF=0
+        printf '\n' >/dev/tty
+    else
+        printf '2) Пароль SSH Entware/OPKG (root@%s, порт %s) [Enter = keenetic]: ' "$PC_HOST" "$PC_PORT" >&2
+        if [ -t 0 ]; then
+            STTY_ECHO_OFF=1
+            stty -echo 2>/dev/null || true
+        fi
+        IFS= read -r _pop_in || _pop_ok=0
+        if [ "$STTY_ECHO_OFF" -eq 1 ]; then
+            stty echo 2>/dev/null || true
+            STTY_ECHO_OFF=0
+        fi
+        printf '\n' >&2
+    fi
+    [ "$_pop_ok" -eq 1 ] || die "Ввод пароля SSH Entware/OPKG прерван."
+    _pop_in="$(printf '%s' "$_pop_in" | tr -d '\r')"
+    OPKG_PASS="${_pop_in:-keenetic}"
 }
 
 pc_ndm_discover() {
@@ -5030,21 +5604,25 @@ pc_ndm_auth_once() {
 pc_ndm_login() {
     _pnl_env=0
     _pnl_max=2
-    if [ -n "${AEGIS_NDM_LOGIN:-}" ] && [ -n "${AEGIS_NDM_PASS:-}" ]; then
-        NDM_LOGIN="$AEGIS_NDM_LOGIN"
+    _pnl_pref=""
+    [ "$PC_VERIFY_AUTH" -eq 1 ] && _pnl_pref="1) "
+    if [ -n "${AEGIS_NDM_PASS:-}" ]; then
+        NDM_LOGIN="${AEGIS_NDM_LOGIN:-admin}"
         NDM_PASS="$AEGIS_NDM_PASS"
         _pnl_env=1
         _pnl_max=1
     fi
 
     _pnl_try=1
+    _pnl_empty_warned=0
     while [ "$_pnl_try" -le "$_pnl_max" ]; do
         if [ "$_pnl_env" -eq 0 ]; then
             _pnl_def="${NDM_LOGIN:-${AEGIS_NDM_LOGIN:-admin}}"
-            if [ -t 0 ] && [ -r /dev/tty ]; then
-                printf 'Логин веб-панели роутера [%s]: ' "$_pnl_def" >/dev/tty
+            if [ -t 0 ] && can_rw_tty; then
+                printf '%sЛогин веб-панели роутера [%s]: ' "$_pnl_pref" "$_pnl_def" >/dev/tty
                 _pnl_in=""
                 IFS= read -r _pnl_in </dev/tty || die "Ввод логина прерван."
+                _pnl_in="$(trim_ws_cr "$_pnl_in")"
                 NDM_LOGIN="${_pnl_in:-$_pnl_def}"
                 printf 'Пароль веб-панели роутера (%s@%s): ' "$NDM_LOGIN" "$PC_HOST" >/dev/tty
                 STTY_ECHO_OFF=1
@@ -5056,11 +5634,12 @@ pc_ndm_login() {
                 STTY_ECHO_OFF=0
                 printf '\n' >/dev/tty
                 [ "$_pnl_ok" -eq 1 ] || die "Ввод пароля прерван."
-                NDM_PASS="$_pnl_pw"
+                NDM_PASS="$(printf '%s' "$_pnl_pw" | tr -d '\r')"
             else
-                printf 'Логин веб-панели роутера [%s]: ' "$_pnl_def" >&2
+                printf '%sЛогин веб-панели роутера [%s]: ' "$_pnl_pref" "$_pnl_def" >&2
                 _pnl_in=""
                 IFS= read -r _pnl_in || die "Ввод логина прерван (нет TTY; задайте AEGIS_NDM_LOGIN и AEGIS_NDM_PASS)."
+                _pnl_in="$(trim_ws_cr "$_pnl_in")"
                 NDM_LOGIN="${_pnl_in:-$_pnl_def}"
                 printf 'Пароль веб-панели роутера (%s@%s): ' "$NDM_LOGIN" "$PC_HOST" >&2
                 _pnl_pw=""
@@ -5076,7 +5655,12 @@ pc_ndm_login() {
                 fi
                 printf '\n' >&2
                 [ "$_pnl_ok" -eq 1 ] || die "Ввод пароля прерван."
-                NDM_PASS="$_pnl_pw"
+                NDM_PASS="$(printf '%s' "$_pnl_pw" | tr -d '\r')"
+            fi
+            if [ -z "$NDM_PASS" ] && [ "$_pnl_try" -eq 1 ] && [ "$_pnl_empty_warned" -eq 0 ]; then
+                _pnl_empty_warned=1
+                log_warn "Пароль не введён — введите пароль веб-панели или нажмите Enter повторно, если пароль пустой."
+                continue
             fi
         fi
 
@@ -5146,15 +5730,16 @@ pc_ask_consent() {
         return 0
     fi
     _pac_ans=""
-    if [ -t 0 ] && [ -r /dev/tty ]; then
+    if [ -t 0 ] && can_rw_tty; then
         printf '%s [y/N]: ' "$_pac_prompt" >/dev/tty
         IFS= read -r _pac_ans </dev/tty || _pac_ans=""
     else
         printf '%s [y/N]: ' "$_pac_prompt" >&2
         IFS= read -r _pac_ans || _pac_ans=""
     fi
+    _pac_ans="$(trim_ws_cr "$_pac_ans")"
     case "$_pac_ans" in
-        y|Y|yes|YES|д|Д|да|ДА) return 0 ;;
+        y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -5535,77 +6120,45 @@ pc_fetch_version_and_components() {
         *,opkg-kmod-netfilter,*) ;;
         *) PC_MISSING_COMPS="${PC_MISSING_COMPS:+${PC_MISSING_COMPS} }opkg-kmod-netfilter" ;;
     esac
+    if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+        case ",${PC_COMPS}," in
+            *,ip6,*|*,ipv6,*) ;;
+            *) PC_MISSING_COMPS="${PC_MISSING_COMPS:+${PC_MISSING_COMPS} }ip6" ;;
+        esac
+    fi
     return 0
 }
 
-run_pc_bootstrap_opkg() {
-    if [ -n "${AEGIS_FORCE_ON_ROUTER:-}" ] || { [ -x /bin/ndmc ] && [ -d /opt/etc ]; }; then
-        return 0
-    fi
-    [ -n "$PC_HOST" ] || die "Для --pc-bootstrap-opkg требуется параметр --host <адрес>."
-    PC_HOST="$(pc_normalize_host "$PC_HOST")" || die "Некорректный адрес --host: ${PC_HOST}."
-    PC_PORT="$(pc_normalize_port "$PC_PORT")" || die "Некорректный порт --port: ${PC_PORT} (допустимо 1..65535)."
-    pc_ensure_ssh_dir || die "Некорректный путь AEGIS_KNOWN_HOSTS_FILE."
-    command -v ssh >/dev/null 2>&1 || die "Не найден ssh."
-    command -v curl >/dev/null 2>&1 || die "Не найден curl."
-    command -v tar >/dev/null 2>&1 || die "Не найден tar."
+pc_component_ru_name() {
+    case "$1" in
+        opkg) printf 'Поддержка открытых пакетов OPKG (opkg)' ;;
+        opkg-kmod-netfilter) printf 'Модули ядра подсистемы Netfilter (opkg-kmod-netfilter)' ;;
+        ip6|ipv6) printf 'Протокол IPv6 (ip6)' ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
 
-    # Step A — SSH Port Fork Probe (Branch A: OPKG already running)
-    if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
-        if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
-            pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
-        fi
-        return 0
-    fi
-
-    # Private 0700 temp directory (scrubbed & removed by cleanup_exit trap)
-    PC_BOOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aegis-opkg.XXXXXX")" \
-        || die "Не удалось создать временный каталог."
-    chmod 700 "$PC_BOOT_TMP"
-
-    # Step B — NDM Web-API /auth Discovery & Login
-    log_info "SSH Entware (${PC_HOST}:${PC_PORT}) не отвечает — подключаюсь к веб-API роутера (${PC_HOST}) для запуска/установки OPKG..."
-    pc_ndm_discover
-    pc_ndm_login
-    log_ok "Подключение к веб-API роутера (${NDM_BASE}) выполнено."
-
-    # Step C — Architecture & Firmware Components
-    pc_fetch_version_and_components \
-        || die "Не удалось получить /rci/show/version от веб-API роутера."
-    log_info "Роутер: ${PC_MODEL:-Keenetic/Netcraze}, NDMS ${PC_RELEASE:-?}, arch=${PC_ARCH:-?}."
-
-    case "$PC_ARCH" in
-        aarch64)
-            _tar_name="aarch64-installer.tar.gz"
-            _tar_url="https://bin.entware.net/aarch64-k3.10/installer/aarch64-installer.tar.gz"
-            ;;
-        mipsel)
-            _tar_name="mipsel-installer.tar.gz"
-            _tar_url="https://bin.entware.net/mipselsf-k3.4/installer/mipsel-installer.tar.gz"
-            ;;
-        mips)
-            _tar_name="mips-installer.tar.gz"
-            _tar_url="https://bin.entware.net/mipssf-k3.4/installer/mips-installer.tar.gz"
-            ;;
-        *)
-            die "Неподдерживаемая архитектура роутера для автоустановки Entware: ${PC_ARCH:-unknown}."
+pc_check_ndms_release_supported() {
+    [ -n "$PC_RELEASE" ] || return 0
+    _pcn_norm="$(normalize_ndms_version "$PC_RELEASE")"
+    case "$_pcn_norm" in
+        5.1.9|4.3.10)
+            die "Прошивка NDMS ${PC_RELEASE} (${_pcn_norm}) заблокирована (дефект авторизации RCI; токен создать невозможно). Обновите прошивку роутера."
             ;;
     esac
-    if [ -n "${AEGIS_ENTWARE_URL_OVERRIDE:-}" ]; then
-        _tar_url="$AEGIS_ENTWARE_URL_OVERRIDE"
+    _pcn_maj="$(printf '%s' "$_pcn_norm" | awk -F. '{print $1}' | tr -cd '0-9')"
+    [ -n "$_pcn_maj" ] || _pcn_maj=0
+    if [ "$_pcn_maj" -gt 0 ] && [ "$_pcn_maj" -lt 4 ]; then
+        die "Требуется NDMS >= 4.0 (обнаружено ${PC_RELEASE})."
     fi
-    if [ -z "$_tar_url" ] || [ "$(printf '%s' "$_tar_url" | LC_ALL=C tr -d '\041-\176' | wc -c | tr -d '[:space:]')" != "0" ]; then
-        die "Некорректный URL архива Entware (запрещены пробелы и управляющие символы)."
-    fi
-    case "$_tar_url" in
-        https://*|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost:*|http://localhost/*) ;;
-        *)
-            die "Неподдерживаемая схема URL архива Entware (требуется https://): ${_tar_url}"
-            ;;
-    esac
+}
 
+pc_ensure_firmware_components() {
     if [ -n "$PC_MISSING_COMPS" ]; then
         log_warn "Отсутствуют компоненты прошивки: ${PC_MISSING_COMPS}."
+        for _mc_disp in $PC_MISSING_COMPS; do
+            printf '  [✗] Отсутствует компонент: %s\n' "$(pc_component_ru_name "$_mc_disp")" >&2
+        done
         if pc_ask_consent "Установить недостающие компоненты (${PC_MISSING_COMPS}) через веб-API роутера (потребуется перезагрузка)?"; then
             _comp_json="["
             _comp_sep=""
@@ -5613,10 +6166,13 @@ run_pc_bootstrap_opkg() {
                 _comp_json="${_comp_json}${_comp_sep}{\"parse\":\"components install ${_mc}\"}"
                 _comp_sep=","
             done
-            _comp_json="${_comp_json}${_comp_sep}{\"parse\":\"components commit\"}]"
-            log_info "Отправляю запрос на установку компонентов (${PC_MISSING_COMPS}) и перезагрузку роутера..."
-            pc_rci_post "/rci/" "$_comp_json" "${PC_BOOT_TMP}/comp.json" \
-                || die "Не удалось запустить установку компонентов через /rci/."
+            _comp_json="${_comp_json}]"
+            log_info "Отправляю запрос на установку компонентов (${PC_MISSING_COMPS})..."
+            pc_rci_post "/rci/" "$_comp_json" "${PC_BOOT_TMP}/comp_install.json" \
+                || die "Не удалось выбрать компоненты (${PC_MISSING_COMPS}) через /rci/ — перезагрузка роутера НЕ запускалась."
+            log_info "Компоненты выбраны — отправляю components commit и перезагрузку роутера..."
+            pc_rci_post "/rci/" '[{"parse":"components commit"}]' "${PC_BOOT_TMP}/comp_commit.json" \
+                || die "Не удалось запустить components commit через /rci/."
 
             _reb_max="${AEGIS_REBOOT_TIMEOUT:-240}"
             case "$_reb_max" in *[!0-9]*|"") _reb_max=240 ;; esac
@@ -5659,19 +6215,281 @@ run_pc_bootstrap_opkg() {
                 fi
             done
             if [ "$_comp_ready" -ne 1 ]; then
-                log_fail "Компоненты (${PC_MISSING_COMPS}) не появились за ${_reb_max}с."
-                log_info "Установите компоненты вручную: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
+                log_fail "[✗] Компоненты (${PC_MISSING_COMPS}) не появились за ${_reb_max}с."
+                log_info "Установите компоненты вручную: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter + Протокол IPv6"
                 exit 1
             fi
-            log_ok "Компоненты прошивки (opkg, opkg-kmod-netfilter) установлены."
+            if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+                log_ok "Компоненты прошивки (opkg, opkg-kmod-netfilter, ip6) установлены."
+            else
+                log_ok "Компоненты прошивки (opkg, opkg-kmod-netfilter) установлены."
+            fi
         else
-            log_fail "Требуются компоненты прошивки: ${PC_MISSING_COMPS}."
-            log_info "Установите их в веб-интерфейсе роутера: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter"
+            log_fail "[✗] Требуются компоненты прошивки: ${PC_MISSING_COMPS}."
+            log_info "Установите их в веб-интерфейсе роутера: Управление -> Общие настройки -> Изменить набор компонентов -> Поддержка открытых пакетов (OPKG) + Модули ядра подсистемы Netfilter + Протокол IPv6"
             exit 1
         fi
     else
-        log_ok "Компоненты прошивки opkg и opkg-kmod-netfilter установлены."
+        if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+            log_ok "Компоненты прошивки opkg, opkg-kmod-netfilter и ip6 (IPv6) установлены."
+        else
+            log_ok "Компоненты прошивки opkg и opkg-kmod-netfilter установлены."
+        fi
     fi
+}
+
+pc_verify_opkg_ssh_stage0() {
+    _vos_fresh="${1:-0}"
+    if pc_ssh_batch_cmd "$PC_HOST" "$PC_PORT" 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'; then
+        log_ok "Вход по SSH-ключу на root@${PC_HOST}:${PC_PORT} подтверждён."
+        pc_check_router_internet_ssh 0
+        pc_print_stage0_checklist
+        return 0
+    fi
+    if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+        pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+        if pc_ssh_batch_cmd "$PC_HOST" "$PC_PORT" 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'; then
+            log_ok "Вход по SSH-ключу на root@${PC_HOST}:${PC_PORT} подтверждён."
+            pc_check_router_internet_ssh 0
+            pc_print_stage0_checklist
+            return 0
+        fi
+    fi
+
+    _vos_max=3
+    _vos_env_only=0
+    if [ -n "${AEGIS_OPKG_PASS+x}" ] && ! [ -t 0 ] && ! can_rw_tty && [ "${AEGIS_VERIFY_PROMPT_STDIN:-0}" != "1" ]; then
+        _vos_max=1
+        _vos_env_only=1
+    fi
+
+    _vos_try=1
+    while [ "$_vos_try" -le "$_vos_max" ]; do
+        if [ "$_vos_fresh" -eq 1 ] && [ "$_vos_try" -eq 1 ]; then
+            OPKG_PASS="${AEGIS_OPKG_PASS:-keenetic}"
+        elif [ -n "${AEGIS_OPKG_PASS+x}" ] && [ "$_vos_try" -eq 1 ]; then
+            OPKG_PASS="${AEGIS_OPKG_PASS:-keenetic}"
+        else
+            pc_prompt_opkg_pass
+        fi
+
+        _vos_rc=0
+        pc_ssh_verify_password "$PC_HOST" "$PC_PORT" "$OPKG_PASS" || _vos_rc=$?
+        if [ "$_vos_rc" -eq 2 ]; then
+            pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+            _vos_rc=0
+            pc_ssh_verify_password "$PC_HOST" "$PC_PORT" "$OPKG_PASS" || _vos_rc=$?
+        fi
+        if [ "$_vos_rc" -eq 0 ]; then
+            log_ok "Пароль SSH Entware/OPKG (root@${PC_HOST}:${PC_PORT}) подтверждён."
+            pc_check_router_internet_ssh 1
+            pc_write_out_file "$PC_OUT_OPKG_PASS" "$OPKG_PASS"
+            pc_print_stage0_checklist
+            return 0
+        fi
+
+        if [ -n "$NDM_PASS" ] && [ "$OPKG_PASS" = "$NDM_PASS" ] && [ "$NDM_PASS" != "keenetic" ]; then
+            log_warn "Вы ввели пароль от веб-панели роутера (${NDM_LOGIN:-admin}), а нужен пароль root от SSH/OPKG (по умолчанию: keenetic — просто нажмите Enter)!"
+        else
+            log_warn "Неверный пароль SSH Entware/OPKG для root@${PC_HOST}:${PC_PORT} (попытка ${_vos_try}/${_vos_max})."
+        fi
+        [ "$_vos_env_only" -eq 1 ] && break
+        _vos_try=$((_vos_try + 1))
+    done
+    die "[✗] Не удалось войти по SSH (root@${PC_HOST}:${PC_PORT}) — установка XKeen не начиналась, изменения на роутере не вносились."
+}
+
+run_pc_bootstrap_opkg() {
+    if [ -n "${AEGIS_FORCE_ON_ROUTER:-}" ] || { [ -x /bin/ndmc ] && [ -d /opt/etc ]; }; then
+        return 0
+    fi
+    [ -n "$PC_HOST" ] || die "Для --pc-bootstrap-opkg требуется параметр --host <адрес>."
+    PC_HOST="$(pc_normalize_host "$PC_HOST")" || die "Некорректный адрес --host: ${PC_HOST}."
+    PC_PORT="$(pc_normalize_port "$PC_PORT")" || die "Некорректный порт --port: ${PC_PORT} (допустимо 1..65535)."
+    pc_ensure_ssh_dir || die "Некорректный путь AEGIS_KNOWN_HOSTS_FILE."
+    command -v ssh >/dev/null 2>&1 || die "Не найден ssh."
+    command -v curl >/dev/null 2>&1 || die "Не найден curl."
+    command -v tar >/dev/null 2>&1 || die "Не найден tar."
+
+    # Backward-compatible path when --verify-auth is NOT requested (Scenarios 19-23: 0 /auth calls when :222 open)
+    if [ "$PC_VERIFY_AUTH" -eq 0 ]; then
+        if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+            if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+                pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+            fi
+            return 0
+        fi
+    fi
+
+    # Private 0700 temp directory (scrubbed & removed by cleanup_exit trap)
+    PC_BOOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/aegis-opkg.XXXXXX")" \
+        || die "Не удалось создать временный каталог."
+    chmod 700 "$PC_BOOT_TMP"
+
+    _va_web_ok=0
+    _va_web_authed=0
+    _va_ssh_open=0
+    _va_fresh_entware=0
+
+    if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+        # Probe Web-API on $PC_HOST (X-NDM-Challenge) and SSH port
+        if pc_ndm_try_discover_host "$PC_HOST" "${AEGIS_NDM_BASE_URL:-}"; then
+            _va_web_ok=1
+        fi
+        if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+            _va_ssh_open=1
+        fi
+
+        # Fast-path: non-Keenetic / mock-SSH tests where Web-API has no X-NDM-Challenge and BatchMode=yes already succeeds
+        if [ "$_va_web_ok" -eq 0 ] && [ "$_va_ssh_open" -eq 1 ]; then
+            if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+                pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+            fi
+            if pc_ssh_batch_cmd "$PC_HOST" "$PC_PORT" 'echo __AEGIS_SSH_OK__'; then
+                return 0
+            fi
+        fi
+
+        # 0a. Wrong router IP -> Default IPv4 gateway auto-discovery
+        if [ "$_va_web_ok" -eq 0 ] && [ "$_va_ssh_open" -eq 0 ]; then
+            _gw="$(pc_detect_default_gateway || true)"
+            if [ -n "$_gw" ] && [ "$_gw" != "$PC_HOST" ]; then
+                if pc_ndm_try_discover_host "$_gw" "${AEGIS_NDM_GW_BASE_URL:-}"; then
+                    _gw_use=0
+                    if [ "${AEGIS_ACCEPT_GW_SWITCH:-}" = "1" ]; then
+                        _gw_use=1
+                    elif pc_ask_yes_default "Роутер по адресу ${PC_HOST} не отвечает, но найден Keenetic/Netcraze на шлюзе ${_gw}. Использовать ${_gw}? [Y/n]:"; then
+                        _gw_use=1
+                    fi
+                    if [ "$_gw_use" -eq 1 ]; then
+                        PC_HOST="$_gw"
+                        _va_web_ok=1
+                        pc_write_out_file "$PC_OUT_HOST_FILE" "$PC_HOST"
+                        log_ok "Адрес роутера переключён на шлюз ${PC_HOST}."
+                        if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                            _va_ssh_open=1
+                        fi
+                    else
+                        die "Подключение к шлюзу ${_gw} отклонено. Укажите корректный адрес роутера."
+                    fi
+                fi
+            fi
+            if [ "$_va_web_ok" -eq 0 ] && [ "$_va_ssh_open" -eq 0 ]; then
+                die "Роутер по адресу ${PC_HOST} не отвечает ни по SSH (${PC_PORT}), ни по веб-API (не найден X-NDM-Challenge). Проверьте адрес роутера."
+            fi
+        fi
+
+        # 0b. Port 22 (Keenetic NDMS CLI) vs 222 (Entware OPKG) guard
+        if [ "$PC_PORT" = "22" ]; then
+            _switch_222=0
+            if pc_ssh_port_open "$PC_HOST" "222"; then
+                _switch_222=1
+            elif [ "$_va_web_ok" -eq 1 ]; then
+                if [ "$_va_ssh_open" -eq 0 ] || ! pc_ssh_batch_cmd "$PC_HOST" "22" 'echo __AEGIS_SSH_OK__ && [ -x /bin/ndmc ] && [ -d /opt/etc ]'; then
+                    _switch_222=1
+                fi
+            fi
+            if [ "$_switch_222" -eq 1 ]; then
+                log_warn "Порт 22 — это системная консоль Keenetic CLI, а для Entware/OPKG используется порт 222. Переключаюсь на порт 222."
+                PC_PORT="222"
+                pc_write_out_file "$PC_OUT_PORT_FILE" "$PC_PORT"
+                _va_ssh_open=0
+                if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                    _va_ssh_open=1
+                fi
+            fi
+        fi
+
+        log_info "[ШАГ 1/2] Проверка паролей и готовности роутера (до начала установки)..."
+
+        # 0c. Router Web-Panel Password + read-only version & component pre-check
+        _need_web_check=0
+        if [ "$_va_ssh_open" -eq 0 ] || [ "$PC_FORCE_INSTALL" -eq 1 ]; then
+            _need_web_check=1
+        elif [ "$_va_web_ok" -eq 1 ] && { [ -t 0 ] || can_open_tty || [ -n "${AEGIS_NDM_PASS:-}" ] || [ "${AEGIS_VERIFY_PROMPT_STDIN:-0}" = "1" ]; }; then
+            _need_web_check=1
+        fi
+
+        if [ "$_need_web_check" -eq 1 ]; then
+            if [ "$_va_web_ok" -eq 0 ]; then
+                pc_ndm_discover
+                _va_web_ok=1
+            fi
+            pc_ndm_login
+            _va_web_authed=1
+            log_ok "Подключение к веб-API роутера (${NDM_BASE}) выполнено."
+            pc_fetch_version_and_components \
+                || die "Не удалось получить /rci/show/version от веб-API роутера."
+            log_info "Роутер: ${PC_MODEL:-Keenetic/Netcraze}, NDMS ${PC_RELEASE:-?}, arch=${PC_ARCH:-?}."
+            pc_check_ndms_release_supported
+            if [ -n "$PC_MISSING_COMPS" ]; then
+                pc_ensure_firmware_components
+                # Re-probe SSH after potential component-install reboot
+                _va_ssh_open=0
+                if [ "$PC_FORCE_INSTALL" -eq 0 ] && pc_ssh_port_open "$PC_HOST" "$PC_PORT"; then
+                    _va_ssh_open=1
+                fi
+            else
+                log_ok "Компоненты прошивки opkg, opkg-kmod-netfilter и ip6 (IPv6) установлены."
+            fi
+        fi
+
+        # If SSH is already open and force-install not set, verify OPKG SSH password now and finish Stage 0!
+        if [ "$PC_FORCE_INSTALL" -eq 0 ] && [ "$_va_ssh_open" -eq 1 ]; then
+            if [ "$PC_SSH_HOSTKEY_CHANGED" -eq 1 ]; then
+                pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
+            fi
+            pc_verify_opkg_ssh_stage0 0
+            NDM_PASS=""
+            OPKG_PASS=""
+            return 0
+        fi
+    fi
+
+    # Step B — NDM Web-API /auth Discovery & Login (when not already authenticated in Stage 0c)
+    if [ "$_va_web_authed" -eq 0 ]; then
+        log_info "SSH Entware (${PC_HOST}:${PC_PORT}) не отвечает — подключаюсь к веб-API роутера (${PC_HOST}) для запуска/установки OPKG..."
+        pc_ndm_discover
+        pc_ndm_login
+        log_ok "Подключение к веб-API роутера (${NDM_BASE}) выполнено."
+
+        # Step C — Architecture & Firmware Components
+        pc_fetch_version_and_components \
+            || die "Не удалось получить /rci/show/version от веб-API роутера."
+        log_info "Роутер: ${PC_MODEL:-Keenetic/Netcraze}, NDMS ${PC_RELEASE:-?}, arch=${PC_ARCH:-?}."
+        pc_check_ndms_release_supported
+        pc_ensure_firmware_components
+    fi
+
+    case "$PC_ARCH" in
+        aarch64)
+            _tar_name="aarch64-installer.tar.gz"
+            _tar_url="https://bin.entware.net/aarch64-k3.10/installer/aarch64-installer.tar.gz"
+            ;;
+        mipsel)
+            _tar_name="mipsel-installer.tar.gz"
+            _tar_url="https://bin.entware.net/mipselsf-k3.4/installer/mipsel-installer.tar.gz"
+            ;;
+        mips)
+            _tar_name="mips-installer.tar.gz"
+            _tar_url="https://bin.entware.net/mipssf-k3.4/installer/mips-installer.tar.gz"
+            ;;
+        *)
+            die "Неподдерживаемая архитектура роутера для автоустановки Entware: ${PC_ARCH:-unknown}."
+            ;;
+    esac
+    if [ -n "${AEGIS_ENTWARE_URL_OVERRIDE:-}" ]; then
+        _tar_url="$AEGIS_ENTWARE_URL_OVERRIDE"
+    fi
+    if [ -z "$_tar_url" ] || [ "$(printf '%s' "$_tar_url" | LC_ALL=C tr -d '\041-\176' | wc -c | tr -d '[:space:]')" != "0" ]; then
+        die "Некорректный URL архива Entware (запрещены пробелы и управляющие символы)."
+    fi
+    case "$_tar_url" in
+        https://*|http://127.0.0.1:*|http://127.0.0.1/*|http://localhost:*|http://localhost/*) ;;
+        *)
+            die "Неподдерживаемая схема URL архива Entware (требуется https://): ${_tar_url}"
+            ;;
+    esac
 
     # Step D — Smart Volume Selection (GET /rci/ls + GET /rci/opkg)
     pc_rci_get "/rci/ls" "${PC_BOOT_TMP}/ls.json" \
@@ -5746,6 +6564,11 @@ run_pc_bootstrap_opkg() {
                     pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$PC_SSH_LAST_OUT"
                 fi
                 log_ok "Entware (OPKG) запущен на ${PC_HOST}:${PC_PORT}."
+                if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+                    pc_verify_opkg_ssh_stage0 0
+                fi
+                NDM_PASS=""
+                OPKG_PASS=""
                 return 0
             fi
             _rw_now="$(date +%s 2>/dev/null || printf 0)"
@@ -5892,6 +6715,12 @@ run_pc_bootstrap_opkg() {
         pc_resolve_changed_known_host "$PC_HOST" "$PC_PORT" "$_b2_hk_out"
     fi
     log_ok "Entware (OPKG) установлен и запущен на ${PC_HOST}:${PC_PORT}! Пароль SSH для root по умолчанию: keenetic"
+    if [ "$PC_VERIFY_AUTH" -eq 1 ]; then
+        _va_fresh_entware=1
+        pc_verify_opkg_ssh_stage0 "$_va_fresh_entware"
+    fi
+    NDM_PASS=""
+    OPKG_PASS=""
     return 0
 }
 
@@ -5929,6 +6758,33 @@ while [ $# -gt 0 ]; do
             ;;
         --force-opkg-install)
             PC_FORCE_INSTALL=1
+            ;;
+        --verify-auth)
+            PC_VERIFY_AUTH=1
+            ;;
+        --out-opkg-pass)
+            [ $# -ge 2 ] || die "Для --out-opkg-pass требуется путь к файлу."
+            PC_OUT_OPKG_PASS="$2"
+            shift
+            ;;
+        --out-opkg-pass=*)
+            PC_OUT_OPKG_PASS="${1#--out-opkg-pass=}"
+            ;;
+        --out-host-file)
+            [ $# -ge 2 ] || die "Для --out-host-file требуется путь к файлу."
+            PC_OUT_HOST_FILE="$2"
+            shift
+            ;;
+        --out-host-file=*)
+            PC_OUT_HOST_FILE="${1#--out-host-file=}"
+            ;;
+        --out-port-file)
+            [ $# -ge 2 ] || die "Для --out-port-file требуется путь к файлу."
+            PC_OUT_PORT_FILE="$2"
+            shift
+            ;;
+        --out-port-file=*)
+            PC_OUT_PORT_FILE="${1#--out-port-file=}"
             ;;
         --lazy)
             MODE="lazy"
@@ -6033,21 +6889,42 @@ fi
 if [ "$MODE" = "guided" ]; then
     printf 'Проверьте 1 сайт РФ и 1 сайт через VPN (предохранитель %sс). Работает? [y/N]: ' "$AEGIS_CANARY_SECONDS" >&2
 else
-    printf 'XKeen запущен (предохранитель %sс). Проверьте сайты и нажмите Enter для подтверждения (Ctrl-C — откат): ' "$AEGIS_CANARY_SECONDS" >&2
+    printf 'XKeen запущен (предохранитель %sс). Проверьте сайты и введите y (или да) для подтверждения [y/N] (Ctrl-C — откат): ' "$AEGIS_CANARY_SECONDS" >&2
 fi
 
 _conf_file="${WORK}/confirm.line"
 _conf_src="stdin"
-if [ ! -t 0 ] && [ -r /dev/tty ]; then
+if [ ! -t 0 ] && can_open_tty; then
     _conf_src="tty"
 fi
-_conf_rc=0
-read_line_with_timeout "$AEGIS_CANARY_SECONDS" "$_conf_file" "$_conf_src" || _conf_rc=$?
-if [ "$_conf_rc" -eq 0 ]; then
+_conf_start="$(date +%s 2>/dev/null || printf '0')"
+_conf_empty_skips=0
+while :; do
+    _conf_cur="$(date +%s 2>/dev/null || printf '0')"
+    case "${_conf_start}:${_conf_cur}" in
+        *[!0-9:]*) _conf_rem="$AEGIS_CANARY_SECONDS" ;;
+        *)
+            _conf_used=$((_conf_cur - _conf_start))
+            [ "$_conf_used" -lt 0 ] && _conf_used=0
+            _conf_rem=$((AEGIS_CANARY_SECONDS - _conf_used))
+            ;;
+    esac
+    if [ "$_conf_rem" -le 0 ]; then
+        log_warn "Истёк таймаут подтверждения — выполняю откат."
+        do_abort
+        exit 1
+    fi
+    _conf_rc=0
+    read_line_with_timeout "$_conf_rem" "$_conf_file" "$_conf_src" || _conf_rc=$?
+    if [ "$_conf_rc" -ne 0 ]; then
+        log_warn "Истёк таймаут или закрыт ввод — выполняю откат."
+        do_abort
+        exit 1
+    fi
     _conf_ans="$(tr -d '\r\n \t' < "$_conf_file")"
     if [ "$MODE" = "guided" ]; then
         case "$_conf_ans" in
-            y|Y|yes|YES|д|Д|да|ДА|COMMIT)
+            y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА|COMMIT)
                 do_commit
                 exit 0
                 ;;
@@ -6059,9 +6936,19 @@ if [ "$_conf_rc" -eq 0 ]; then
         esac
     else
         case "$_conf_ans" in
-            ""|y|Y|yes|YES|д|Д|да|ДА|COMMIT)
+            y|Y|[Yy][Ee][Ss]|д|Д|да|ДА|Да|дА|COMMIT)
                 do_commit
                 exit 0
+                ;;
+            "")
+                _conf_empty_skips=$((_conf_empty_skips + 1))
+                if [ "$_conf_empty_skips" -gt 5 ]; then
+                    log_warn "Подтверждение не получено — выполняю откат."
+                    do_abort
+                    exit 1
+                fi
+                printf 'Пустой Enter проигнорирован — проверьте сайты и введите y (или да) [y/N]: ' >&2
+                continue
                 ;;
             *)
                 log_warn "Запрошен откат."
@@ -6070,8 +6957,4 @@ if [ "$_conf_rc" -eq 0 ]; then
                 ;;
         esac
     fi
-else
-    log_warn "Истёк таймаут или закрыт ввод — выполняю откат."
-    do_abort
-    exit 1
-fi
+done
